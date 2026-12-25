@@ -124,8 +124,9 @@ public struct SpendChart: Equatable, Sendable {
     public var opensOn: Date? = nil
 
     /// The model list for the accounts still drawn: one row per model, the
-    /// largest first, then in dollars each model with no price under its own id,
-    /// the most responses first, so a new model is named the day it appears. With no account line on, it
+    /// largest first. In dollars each model with no price comes before them
+    /// under its own id, the most responses first: the panel at rest shows a
+    /// few rows, and a new model has to be seen the day it appears. With no account line on, it
     /// follows the total line and counts everything, usage that belongs to
     /// no account included; with some on, only theirs.
     public func modelRows(hiding hidden: Set<String>) -> [SpendModelRow] {
@@ -141,8 +142,8 @@ public struct SpendChart: Equatable, Sendable {
         }
         let rows = amounts.filter { $0.value > 0 }.map { SpendModelRow(model: $0.key, amount: $0.value, responses: responses[$0.key] ?? 0) }
             .sorted { ($0.amount ?? 0, $1.model) > ($1.amount ?? 0, $0.model) }
-        return rows + unpriced.filter { $0.value > 0 }.sorted { ($0.value, $1.key) > ($1.value, $0.key) }
-            .map { SpendModelRow(model: $0.key, amount: nil, responses: $0.value) }
+        return unpriced.filter { $0.value > 0 }.sorted { ($0.value, $1.key) > ($1.value, $0.key) }
+            .map { SpendModelRow(model: $0.key, amount: nil, responses: $0.value) } + rows
     }
 
     /// Every model family added up: all tokens, or all priced dollars, over

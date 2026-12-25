@@ -115,8 +115,8 @@ struct SpendTab: View {
             }
             WheelScroll {
                 VStack(alignment: .leading, spacing: CardMetrics.scaled(Self.gap) / 2) {
-                    // Every model by its own version, largest first, over the
-                    // seats left on, under their sum.
+                    // Every model by its own version, largest first after any
+                    // with no price, over the seats left on, under their sum.
                     if showsSeats {
                         ForEach(Self.byFigure(listed.series), id: \.key) { seat($0) }
                     } else {
@@ -333,10 +333,10 @@ struct SpendTab: View {
         return HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(unpriced ? row.model : row.model.uppercased()).font(Type.mono(Self.headingLabelSize))
                 .truncationMode(.middle)
-                .foregroundStyle(picked ? Tone.current.accent : Tone.inkMuted)
+                .foregroundStyle(unpriced ? Tone.warning : picked ? Tone.current.accent : Tone.inkMuted)
             Spacer(minLength: 4)
             Text(row.amount.map(listed.measure.figure) ?? "\(row.responses) unpriced")
-                .font(Type.mono(Self.headingFigureSize)).foregroundStyle(picked ? Tone.current.accent : Tone.ink)
+                .font(Type.mono(Self.headingFigureSize)).foregroundStyle(unpriced ? Tone.warning : picked ? Tone.current.accent : Tone.ink)
                 .layoutPriority(1)
         }
         .lineLimit(1)
