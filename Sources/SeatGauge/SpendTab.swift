@@ -122,7 +122,7 @@ struct SpendTab: View {
                     } else {
                         let rows = listed.modelRows(hiding: mirror.spendChoices.hidden)
                         all(rows.compactMap(\.amount).reduce(0, +))
-                        ForEach(rows, id: \.model) { model($0) }
+                        ForEach(rows, id: \.self) { model($0) }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -323,22 +323,27 @@ struct SpendTab: View {
     }
 
     /// A model's range total, its name at the left and its figure at the
-    /// right. Unpriced counts responses, because it has no dollars to show
-    /// and hiding it would make the total look whole. A click draws that
-    /// model alone on the graph; the picked one is in the accent.
+    /// right. An unpriced one goes by its id as the log spells it and counts
+    /// responses, because it has no dollars to show and hiding it would make
+    /// the total look whole. A click on a priced one draws that model alone
+    /// on the graph; the picked one is in the accent.
     private func model(_ row: SpendModelRow) -> some View {
-        let picked = mirror.spendModel == row.model
+        let unpriced = row.amount == nil
+        let picked = !unpriced && mirror.spendModel == row.model
         return HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(row.model.uppercased()).font(Type.mono(Self.headingLabelSize))
+            Text(unpriced ? row.model : row.model.uppercased()).font(Type.mono(Self.headingLabelSize))
+                .truncationMode(.middle)
                 .foregroundStyle(picked ? Tone.current.accent : Tone.inkMuted)
             Spacer(minLength: 4)
             Text(row.amount.map(listed.measure.figure) ?? "\(row.responses) unpriced")
                 .font(Type.mono(Self.headingFigureSize)).foregroundStyle(picked ? Tone.current.accent : Tone.ink)
+                .layoutPriority(1)
         }
         .lineLimit(1)
         .contentShape(Rectangle())
-        .onTapGesture { if row.model != SpendChart.unpriced { mirror.pick(model: row.model) } }
-        .help(picked ? "Click to draw every model again" : "Click to draw \(row.model) alone")
+        .onTapGesture { if !unpriced { mirror.pick(model: row.model) } }
+        .help(unpriced ? "\(row.model) has no list price in this version, so its responses are not in the total"
+              : picked ? "Click to draw every model again" : "Click to draw \(row.model) alone")
     }
 
     /// Every family added up, in the total line's accent, a rule under it.

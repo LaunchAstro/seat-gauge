@@ -34,7 +34,8 @@ public enum SpendRange: String, CaseIterable, Sendable {
 
 /// One account's use of one model over the range, so the model list can
 /// follow the accounts the legend leaves on. `amount` is nil for a model with
-/// no list price, in dollars.
+/// no list price, in dollars, and `model` is then its raw id, as the rate
+/// card would have to list it.
 public struct SpendModelTotal: Equatable, Sendable {
     public let seat: String
     public let model: String
@@ -65,8 +66,9 @@ public enum ModelName {
     }
 }
 
-/// One row of the model list: the model, and its figure over the accounts left on.
-public struct SpendModelRow: Equatable, Sendable {
+/// One row of the model list: the model, and its figure over the accounts left
+/// on. One with no list price has a nil `amount` and goes by its raw id.
+public struct SpendModelRow: Hashable, Sendable {
     public let model: String
     public let amount: Decimal?
     public let responses: Int
@@ -122,8 +124,8 @@ public struct SpendChart: Equatable, Sendable {
     public var opensOn: Date? = nil
 
     /// The model list for the accounts still drawn: one row per model, the
-    /// largest first, and the models with no price, in dollars, as one
-    /// `unpriced` row of responses at the end. With no account line on, it
+    /// largest first, then in dollars each model with no price under its own id,
+    /// the most responses first, so a new model is named the day it appears. With no account line on, it
     /// follows the total line and counts everything, usage that belongs to
     /// no account included; with some on, only theirs.
     public func modelRows(hiding hidden: Set<String>) -> [SpendModelRow] {
@@ -131,15 +133,16 @@ public struct SpendChart: Equatable, Sendable {
         let shown = accounts.filter { !hidden.contains("account:\($0)") }
         var amounts: [String: Decimal] = [:]
         var responses: [String: Int] = [:]
-        var unpriced = 0
+        var unpriced: [String: Int] = [:]
         for total in models where shown.isEmpty || shown.contains(total.seat) {
-            guard let amount = total.amount else { unpriced += total.responses; continue }
+            guard let amount = total.amount else { unpriced[total.model, default: 0] += total.responses; continue }
             amounts[total.model, default: 0] += amount
             responses[total.model, default: 0] += total.responses
         }
         let rows = amounts.filter { $0.value > 0 }.map { SpendModelRow(model: $0.key, amount: $0.value, responses: responses[$0.key] ?? 0) }
             .sorted { ($0.amount ?? 0, $1.model) > ($1.amount ?? 0, $0.model) }
-        return rows + (unpriced > 0 ? [SpendModelRow(model: Self.unpriced, amount: nil, responses: unpriced)] : [])
+        return rows + unpriced.filter { $0.value > 0 }.sorted { ($0.value, $1.key) > ($1.value, $0.key) }
+            .map { SpendModelRow(model: $0.key, amount: nil, responses: $0.value) }
     }
 
     /// Every model family added up: all tokens, or all priced dollars, over
@@ -279,7 +282,9 @@ public struct SpendChart: Equatable, Sendable {
         var everyDay: [Date: Decimal] = [:]
         var money: [String: Decimal] = [:]
         var counted: [String: Int] = [:]
-        var byModel: [String: [String: (amount: Decimal?, responses: Int)]] = [:]
+        // Priced and unpriced apart, so a raw id that reads like another
+        // model's name never joins its figure.
+        var byModel: [String: [Bool: [String: (amount: Decimal, responses: Int)]]] = [:]
 
         for row in rows {
             guard let day = SpendCSV.start(day: row.day, calendar: calendar), day >= from, day <= today
@@ -290,11 +295,11 @@ public struct SpendChart: Equatable, Sendable {
             // Family and price are separate questions: in dollars a model the
             // rate card has no price for counts its responses as unpriced.
             let unpriced = measure == .usd && rates.priceStatus(for: row.model) == .unpriced
-            let model = unpriced ? Self.unpriced : ModelName.display(row.model)
-            var cell = byModel[row.seat, default: [:]][model] ?? (unpriced ? nil : 0, 0)
-            cell.amount = cell.amount.map { $0 + amount }
+            let model = unpriced ? row.model : ModelName.display(row.model)
+            var cell = byModel[row.seat, default: [:]][unpriced, default: [:]][model] ?? (0, 0)
+            cell.amount += amount
             cell.responses += row.responses
-            byModel[row.seat, default: [:]][model] = cell
+            byModel[row.seat, default: [:]][unpriced, default: [:]][model] = cell
             let heading = unpriced ? Self.unpriced : ModelFamily(model: row.model).rawValue
             if !unpriced { money[heading, default: 0] += amount }
             counted[heading, default: 0] += row.responses
@@ -311,8 +316,11 @@ public struct SpendChart: Equatable, Sendable {
                             responses: counted[group] ?? 0)
         }
         var chart = SpendChart(series: series, totals: totals, from: from, days: days, measure: measure)
-        chart.models = byModel.flatMap { seat, models in
-            models.map { SpendModelTotal(seat: seat, model: $0.key, amount: $0.value.amount, responses: $0.value.responses) }
+        chart.models = byModel.flatMap { seat, halves in
+            halves.flatMap { unpriced, models in
+                models.map { SpendModelTotal(seat: seat, model: $0.key, amount: unpriced ? nil : $0.value.amount,
+                                             responses: $0.value.responses) }
+            }
         }
         return chart
     }

@@ -157,9 +157,13 @@ func spend() async throws {
     print("profiles: " + profiles.map(\.seat).joined(separator: ", "))
     print("responses: \(run.responses) from \(run.files) file(s), \(run.skipped) line(s) skipped")
     print("rows: \(run.rows.count) in \(SpendCSV.defaultFile.path)")
-    let priced = run.rows.compactMap(\.usd).reduce(Decimal(0), +)
-    let unpriced = run.rows.filter { $0.usd == nil }.reduce(0) { $0 + $1.responses }
-    print("value: $\(priced.roundedToCents) at list price, \(unpriced) response(s) unpriced")
+    // Priced again on today's card, as the panel does: a sealed row keeps the
+    // blank it was written with after its model has a price.
+    let priced = run.rows.compactMap { Measure.usd.amount(of: $0, rates: rates) }.reduce(Decimal(0), +)
+    let unpriced = run.rows.filter { rates.priceStatus(for: $0.model) == .unpriced }
+    let names = Set(unpriced.map(\.model)).sorted().joined(separator: ", ")
+    print("value: $\(priced.roundedToCents) at list price, \(unpriced.reduce(0) { $0 + $1.responses }) response(s) unpriced"
+          + (names.isEmpty ? "" : ": \(names)"))
     print("took: \(run.took.formattedSeconds) s")
     // Read back the way the panel reads it, from the config's `spendFrom`,
     // so the figures here are the Spend tab's All.
