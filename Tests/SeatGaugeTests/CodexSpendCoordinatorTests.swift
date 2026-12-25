@@ -290,7 +290,7 @@ import SeatGaugeTestSupport
 
     @Test func priceStatusComesOnlyFromTheRateTable() {
         let table = RateCard.bundled
-        #expect(table.version == "2026-10")
+        #expect(table.version == "2026-12")
         for model in ["gpt-6-sol", "gpt-5.6-sol", "gpt-5.5"] {
             #expect(table.priceStatus(for: model) == .priced, "\(model)")
         }

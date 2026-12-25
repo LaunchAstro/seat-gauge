@@ -39,7 +39,7 @@ import SeatGaugeCore
     static let rows = [row("personal", "2026-09-21", "05"), row("default", "2026-09-21", "06"),
                        row("personal", "2026-09-22", "07", "claude-sonnet-5")]
 
-    /// A card that prices the one model these rows use at a figure no
+    /// A card that prices one of the two models these rows use at a figure no
     /// bundled card has, so a chart priced on it is told apart.
     static let odd = RateCard(version: "test", models: ["claude-opus-5": Rate(input: 1234, output: 0, group: "opus")])
 
@@ -52,11 +52,33 @@ import SeatGaugeCore
         let view = SpendView.read(csv: scratch.csv, state: scratch.state, attribution: scratch.attribution,
                                   rates: RateCard.load(scratch.rates), zone: TimeZone(identifier: "UTC")!)
         try FileManager.default.removeItem(at: scratch.rates)
-        #expect(view.rates == Self.odd)
+        #expect(view.rates.version == "test")
+        // The odd card's Opus, and the $2 Sonnet row it does not list.
         let history = view.history(seat: "personal", range: .week, measure: .usd, now: Self.now, calendar: Self.utc)
-        #expect(history.outcome.buckets.map(\.amount).reduce(0, +) == 1234)
+        #expect(history.outcome.buckets.map(\.amount).reduce(0, +) == 1236)
         let chart = view.chart(measure: .usd, now: Self.now, calendar: Self.utc)
-        #expect(chart.series.first { $0.name == "personal" }?.points.map(\.amount).reduce(0, +) == 1234)
+        #expect(chart.series.first { $0.name == "personal" }?.points.map(\.amount).reduce(0, +) == 1236)
+    }
+
+    @Test("a past month's sealed rows, written blank before their model had a price, fill in on read, and the record keeps them as they were")
+    func pastMonthsFillIn() throws {
+        let scratch = try Scratch()
+        defer { scratch.remove() }
+        let counts = TokenCounts(responses: 2, input: 1_000_000, output: 100_000, cacheRead: 5_000_000)
+        try SpendCSV.write([SpendRow(seat: "personal", day: "2026-07-03", hour: "05", model: "claude-opus-5-6",
+                                     counts: counts, usd: nil, sealed: true)], to: scratch.csv)
+        let before = try Data(contentsOf: scratch.csv)
+        #expect(String(decoding: before, as: UTF8.self).contains(",,true"))
+        let view = SpendView.read(csv: scratch.csv, state: scratch.state, attribution: scratch.attribution,
+                                  rates: .bundled, zone: TimeZone(identifier: "UTC")!)
+        let all = view.chart(measure: .usd, now: Self.now, calendar: Self.utc).showing(.all)
+        #expect(all.modelRows(hiding: []).map(\.model) == ["Opus 5.6"])
+        #expect(all.modelRows(hiding: []).first?.amount == 7)
+        #expect(all.series.first(where: \.isTotal)?.points.first?.amount == 7)
+        #expect(view.record.rows.first?.usd == nil)
+        // A roll-up that finds nothing new for that hour keeps the sealed row too.
+        let merged = SpendCSV.merge(view.record.rows, with: [], now: Self.now, calendar: Self.utc)
+        #expect(Data(SpendCSV.text(merged).utf8) == before)
     }
 
     @Test("the chart, the picked model's chart and a seat's history come from one read for one choice")
