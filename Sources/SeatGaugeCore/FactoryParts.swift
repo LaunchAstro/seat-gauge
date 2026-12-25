@@ -97,9 +97,18 @@ public struct FactoryPart: Equatable, Sendable, Codable, Identifiable {
         return on.allSatisfy { $0.light == .green } ? (.green, "ok") : (.amber, "check")
     }
 
-    /// The ones that need a look first, then by name.
+    /// The ones that need a look first, those that stopped reporting before
+    /// those that are well, and the ones off on purpose last; then by name.
     public static func sorted(_ parts: [FactoryPart], now: Date, fresh: Bool = true) -> [FactoryPart] {
-        func rank(_ part: FactoryPart) -> Int { PartLight.allCases.firstIndex(of: part.light(now: now, fresh: fresh).light) ?? 0 }
+        func rank(_ part: FactoryPart) -> Int {
+            let (light, word) = part.light(now: now, fresh: fresh)
+            return switch light {
+            case .red: 0
+            case .amber: 1
+            case .grey: word == "off" ? 4 : 2
+            case .green: 3
+            }
+        }
         return parts.sorted { (rank($0), $0.name.lowercased(), $0.id) < (rank($1), $1.name.lowercased(), $1.id) }
     }
 }
@@ -109,21 +118,24 @@ public struct FactoryPart: Equatable, Sendable, Codable, Identifiable {
 enum FactoryProbe {
     /// The one version of the file this reads.
     static let version = 1
-    /// The most parts one machine shows, and the longest file read.
+    /// The most files read, as many of herdr's agents shown beside them, and
+    /// the most of one file read.
     static let most = 40
     static let bytes = 4096
 
     /// Run after the line that finds herdr, and silent on a machine with no
     /// parts folder. A file goes out as its time, its name and its text on one
     /// line, so nothing in it can pass for another line of the probe. A link,
-    /// or anything else that is not a plain file, is passed over.
+    /// or anything else that is not a plain file, is passed over. The processes
+    /// are listed after the files are read, so one that starts and writes its
+    /// file in between is never taken for gone.
     static let script = [
         #"p="$HOME/.local/state/code-factory/parts"; [ -d "$p" ] || p="#,
-        #"[ -n "$p" ] && echo parts && echo "pids $(ps -axo pid= | tr -s ' \n' ' ')""#,
         #"[ -n "$p" ] && (cd "$p" && /usr/bin/perl -e 'for (sort glob "*.json") { next if -l $_ || !-f _; last if ++$n > "#
             + "\(most)"
             + #"; my $m = (lstat _)[9]; my $t = ""; if (open my $f, "<", $_) { read $f, $t, "# + "\(bytes)"
             + #" } s/[^A-Za-z0-9._-]/_/g; $t =~ s/[\r\n]+/ /g; print "part $m $_ $t\n" }')"#,
+        #"[ -n "$p" ] && echo parts && echo "pids $(ps -axo pid= | tr -s ' \n' ' ')""#,
         #"[ -n "$p" ] && [ -x "$h" ] && printf 'spaces %s\n' "$("$h" workspace list 2>/dev/null | tr -d '\n')""#,
     ]
 
@@ -204,15 +216,18 @@ enum FactoryProbe {
 
 extension MachineReading {
     /// herdr says what an agent is doing now, not when it last worked, so an
-    /// idle one keeps the time an earlier read saw it working.
-    func rememberingWork(of last: MachineReading?) -> MachineReading {
-        guard let parts, let before = last?.parts else { return self }
-        let worked = Dictionary(before.map { ($0.id, $0.lastWorked) }) { first, _ in first }
+    /// idle one takes the time an earlier read saw it working. `seen` holds
+    /// those times by part, apart from the readings, so a read that herdr did
+    /// not answer loses none.
+    func rememberingWork(_ seen: inout [String: Date]) -> MachineReading {
+        seen = seen.filter { takenAt.timeIntervalSince($0.value) < 7 * 86_400 }
+        guard let parts else { return self }
         var next = self
         next.parts = parts.map { part in
-            guard part.id.hasPrefix("herdr:"), part.lastWorked == nil else { return part }
+            guard part.id.hasPrefix("herdr:") else { return part }
+            if let worked = part.lastWorked { seen[part.id] = worked }
             var part = part
-            part.lastWorked = worked[part.id] ?? nil
+            part.lastWorked = seen[part.id]
             return part
         }
         return next

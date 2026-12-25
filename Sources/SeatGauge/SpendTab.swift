@@ -365,10 +365,11 @@ struct SpendTab: View {
 @MainActor enum VerticalLists {
     static let all = NSHashTable<NSScrollView>.weakObjects()
 
-    /// Whether `event` is over a list that has more than it shows.
+    /// Whether `event` is over the open tab's list, when that has more than it
+    /// shows. A hidden tab's list lies under the pointer too.
     static func contain(_ event: NSEvent) -> Bool {
         all.allObjects.contains { scroll in
-            guard scroll.window === event.window, let document = scroll.documentView,
+            guard scroll.identifier.map({ $0.rawValue == GaugeMirror.shared.tab.title }) ?? true, scroll.window === event.window, let document = scroll.documentView,
                   document.frame.height > scroll.contentView.bounds.height else { return false }
             return scroll.bounds.contains(scroll.convert(event.locationInWindow, from: nil))
         }
@@ -384,6 +385,8 @@ final class TopClipView: NSClipView {
 /// took a trackpad but not a mouse wheel's line-by-line steps; NSScrollView
 /// takes both, and shows its scroller as the system setting says.
 struct WheelScroll<Content: View>: NSViewRepresentable {
+    /// The tab the list is on.
+    var tab = Tab.spend
     @ViewBuilder let content: Content
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -399,6 +402,7 @@ struct WheelScroll<Content: View>: NSViewRepresentable {
         host.sizingOptions = [.intrinsicContentSize]
         host.translatesAutoresizingMaskIntoConstraints = false
         scroll.documentView = host
+        scroll.identifier = NSUserInterfaceItemIdentifier(tab.title)
         VerticalLists.all.add(scroll)
         NSLayoutConstraint.activate([
             host.leadingAnchor.constraint(equalTo: clip.leadingAnchor),

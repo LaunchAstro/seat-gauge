@@ -67,7 +67,7 @@ import SeatGaugeTestSupport
         #expect(all([off, old]) == "grey old")
         #expect(all([ok, Self.part(gone: true)], fresh: false) == "grey old")
         let parts = [Self.part(name: "b"), Self.part(state: .off, name: "a"), Self.part(gone: true, name: "z")]
-        #expect(FactoryPart.sorted(parts, now: Self.now).map(\.name) == ["z", "b", "a"])
+        #expect(FactoryPart.sorted(parts + [Self.part(written: 90, name: "y")], now: Self.now).map(\.name) == ["z", "y", "b", "a"])
     }
 
     /// The probe's own shell lines run for real over a folder in a scratch
@@ -128,8 +128,13 @@ import SeatGaugeTestSupport
 
     @Test("no folder is no parts, and herdr is not asked for its workspaces")
     func noFolder() async throws {
-        let herdr = "#!/bin/sh\n[ \"$1\" = agent ] && echo '{\"result\":{\"agents\":[]}}'\n[ \"$1\" = workspace ] && kill $PPID\n"
+        let asked = FileManager.default.temporaryDirectory.appendingPathComponent("asked-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: asked) }
+        let herdr = "#!/bin/sh\necho \"$1\" >> '\(asked.path)'\n"
         #expect(try await Self.read(nil, herdr: herdr).parts == nil)
+        #expect(try String(contentsOf: asked, encoding: .utf8) == "agent\n")
+        _ = try await Self.read([:], herdr: herdr)
+        #expect(try String(contentsOf: asked, encoding: .utf8) == "agent\nagent\nworkspace\n")
         #expect(try await Self.read([:]).parts == [])
     }
 
@@ -153,13 +158,18 @@ import SeatGaugeTestSupport
 
     @Test("an idle orchestrator keeps the time it was last seen working")
     func remembersWork() {
-        func reading(_ worked: Date?, at: Date) -> MachineReading {
+        var seen: [String: Date] = [:]
+        func reading(_ worked: Date?, at: Date, listed: Bool = true) -> MachineReading {
             MachineReading(takenAt: at, cpuUsed: 1, load: [1, 1, 1], cores: 8, ramUsed: 1, ramBytes: 1, diskUsed: 1,
                            diskFreeBytes: 1, agents: nil,
-                           parts: [FactoryPart(id: "herdr:w1", name: "Orchestrator", kind: .agent, lastWorked: worked, written: at)])
+                           parts: listed ? [FactoryPart(id: "herdr:w1", name: "Orchestrator", kind: .agent,
+                                                        lastWorked: worked, written: at)] : [])
         }
         let later = Self.now.addingTimeInterval(600)
-        let next = reading(nil, at: later).rememberingWork(of: reading(Self.now, at: Self.now))
+        _ = reading(Self.now, at: Self.now).rememberingWork(&seen)
+        // herdr did not answer one read, which forgets nothing.
+        _ = reading(nil, at: Self.now.addingTimeInterval(300), listed: false).rememberingWork(&seen)
+        let next = reading(nil, at: later).rememberingWork(&seen)
         #expect(next.parts?.first?.lastWorked == Self.now)
         #expect(next.parts?.first?.light(now: later).word == "ok")
         #expect(next.parts?.first?.light(now: later.addingTimeInterval(3_000)).word == "ok")

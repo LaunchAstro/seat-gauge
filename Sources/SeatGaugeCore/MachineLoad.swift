@@ -679,6 +679,8 @@ public actor MachineMonitor {
     let now: @Sendable () -> Date
     private var states: [String: MachineState] = [:]
     private var history: [String: [LoadSample]] = [:]
+    /// When each machine's directors and orchestrators were last seen working.
+    private var seenWorking: [String: [String: Date]] = [:]
     /// When each machine was last sent a copy, landed or not, so a machine
     /// that refuses one is asked again a minute later rather than every read.
     private var copied: [String: Date] = [:]
@@ -731,7 +733,7 @@ public actor MachineMonitor {
         for machine in current.machines {
             switch results[machine.id] {
             case let .success(reading):
-                next[machine.id] = .live(reading.rememberingWork(of: states[machine.id]?.reading))
+                next[machine.id] = .live(reading.rememberingWork(&seenWorking[machine.id, default: [:]]))
             case let .failure(failure):
                 next[machine.id] = .unreachable(reason: failure.reason, last: states[machine.id]?.reading)
             case .none: break

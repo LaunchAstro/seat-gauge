@@ -112,11 +112,12 @@ final class PanelHeight {
         return HeightFit(factor: factor, rows: rows, lock: nil, range: Self.range(drag, room: room))
     }
 
-    /// The drag's height is the user's.
-    func dragEnded(shown: CGFloat, width: CGFloat, room: CGFloat) -> HeightFit {
+    /// The drag's height is the user's. Nil is a drag that moved only the
+    /// width, which chose no height.
+    func dragEnded(shown: CGFloat?, width: CGFloat, room: CGFloat) -> HeightFit {
         dragging = false
         drag = nil
-        chosen = shown
+        if let shown { chosen = shown }
         return contentChanged(width: width, room: room)
     }
 

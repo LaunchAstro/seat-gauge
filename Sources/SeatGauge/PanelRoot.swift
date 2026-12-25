@@ -41,7 +41,8 @@ import SwiftUI
         get { spendChoices.range }
         set { spendChoices.range = newValue }
     }
-    /// Every tab is laid out in one envelope, so a switch moves nothing.
+    /// Every tab is laid out in one envelope, so a switch moves nothing, but
+    /// for a machine's parts, which make the window taller while LOAD is open.
     var tab: Tab = .seats
     var sessionLog = SessionLogFile(updated: .distantPast, sessions: [])
     /// The LOAD tab's machines and what each last read said, set by the

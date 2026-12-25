@@ -55,9 +55,13 @@ The first line that fits decides. When the machine did not answer its last read,
 
 The machine's header carries one light for all of them: red when any part is red, green only when every part that is not off is green, grey when none is on or every reading is old, and amber otherwise.
 
+The list runs red, amber, `old`, green, then `off`, and by name within each.
+
+`machines.json` holds everything the list shows, and Seat Gauge copies it to every other Mac on its list, so keep client names and anything private out of these files.
+
 ## Directors and orchestrators
 
-On a machine with the folder, the list also holds each agent herdr runs in a workspace whose label contains "Director" or "Orchestrator", by that label. herdr says what an agent is doing now and not when it last worked, so the time is when Seat Gauge last saw it working, and starts again when the app does. One that waits on a person is `warning`. No other workspace's name is shown or kept.
+On a machine with the folder, the list also holds one line for each herdr workspace that runs an agent and whose label contains "Director" or "Orchestrator", by that label. A part file of the same name takes its place. herdr says what an agent is doing now and not when it last worked, so the time is when Seat Gauge last saw it working, and starts again when the app does. One that waits on a person is `warning`. No other workspace's name is kept in this list.
 
 ## For agents
 

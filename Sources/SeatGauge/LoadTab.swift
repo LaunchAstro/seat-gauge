@@ -173,7 +173,7 @@ struct PartsList: View {
 
     var body: some View {
         let height = Self.height(parts: parts.count, factor: pinned ?? VerticalFit.current)
-        WheelScroll {
+        WheelScroll(tab: .load) {
             VStack(alignment: .leading, spacing: CardMetrics.scaled(Self.gap)) {
                 ForEach(parts) { line($0) }
             }
