@@ -20,9 +20,9 @@ SEATS: how much of each seat's 5-hour and weekly windows is used and when each r
 
 Hover over a card for its detail: whether its weekly window will run out or go unused at this rate, and its recent spend.
 
-![The LOAD tab: two machines, Studio marked free and Laptop marked busy, each with CPU, memory and disk bars and how many agents are working](docs/images/load.png)
+![The LOAD tab: two machines, Studio marked free and Laptop marked busy, each with CPU, memory and disk bars and how many agents are working; under Studio's bars, six made-up scripts and agents, each with a light, when it last worked and a word](docs/images/load.png)
 
-LOAD: CPU, memory and disk for this Mac and any Mac you reach over ssh, the agents working on each, and whether it has room for more.
+LOAD: CPU, memory and disk for this Mac and any Mac you reach over ssh, the agents working on each, and whether it has room for more. A machine that runs a Code Factory also lists its scripts and standing agents, each with a light: see [Code Factory parts](docs/code-factory-parts.md).
 
 ![The SPEND tab: tokens per day over the last 28 days, a line per account and one for the total, beside each model's total](docs/images/spend.png)
 
@@ -189,6 +189,7 @@ Beside it, `machines.json` holds each machine's load, read every 5 seconds: this
 - `ram`: `used` (30-second average, by macOS memory pressure), `now`, `trend` and `total_gb`.
 - `disk`: `used` percent, `free_gb`, and `change_10m_gb`, the space gained or lost over the last ten minutes (negative is filling). `clearable` names the folders worth clearing when space runs short, largest first, each as `path` (from that machine's home), `gb` and `clear`, how to clear it safely; `clearable_at` is when they were sized. Both are `null` until the first size pass lands. See [Folders worth clearing](#folders-worth-clearing).
 - `agents`: the agents herdr runs on that machine, as `working`, `blocked` (waiting on a person), `idle` and `total`, or `null` when the machine has no herdr (the terminal workspace manager above). Agents outside herdr are not counted.
+- `parts`: the machine's Code Factory scripts and standing agents, those that need a look first, or `null` when it has no parts folder. Each has `name`, `project`, `kind`, `light` (`green`, `amber`, `red` or `grey`), `why`, the one word for the light, `last_worked`, `says`, `alerts`, `hears`, `state`, `pid` and `written_at`. `parts_light` is the one light for all of them. See [Code Factory parts](docs/code-factory-parts.md).
 
 ### Add a machine
 

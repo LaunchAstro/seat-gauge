@@ -226,11 +226,28 @@ import SeatGaugeCore
 
     static let machines = [Machine(id: "studio", label: "Studio"), Machine(id: "laptop", label: "Laptop", ssh: "laptop")]
 
+    /// A made-up Code Factory: one part of each light, and two spare.
+    static var parts: [FactoryPart] {
+        func part(_ name: String, _ minutes: Double?, _ says: String, kind: FactoryPart.Kind = .script,
+                  state: FactoryPart.State = .ok) -> FactoryPart {
+            FactoryPart(id: name, name: name, kind: kind, lastWorked: minutes.map { now.addingTimeInterval(-$0 * 60) },
+                        says: says, state: state, written: now)
+        }
+        return [
+            part("Example orchestrator", 1, "working", kind: .agent),
+            part("Test runner", 4, "212 passed"),
+            part("Merge script", 95, "waiting for a green branch"),
+            part("Backup check", 12, "last copy did not verify", state: .failed),
+            part("Stall watch", 3, "2 lanes, none stalled"),
+            part("Night run", nil, "set up later", state: .off),
+        ]
+    }
+
     static var machineStates: [String: MachineState] {
         [
             "studio": .live(MachineReading(takenAt: now, cpuUsed: 42, load: [6, 5, 4], cores: 12, ramUsed: 58,
                                            ramBytes: 64 * 1_073_741_824, diskUsed: 46, diskFreeBytes: 540_000_000_000,
-                                           agents: AgentCount(working: 3, blocked: 0, idle: 2))),
+                                           agents: AgentCount(working: 3, blocked: 0, idle: 2), parts: parts)),
             "laptop": .live(MachineReading(takenAt: now, cpuUsed: 18, load: [2, 2, 2], cores: 10, ramUsed: 66,
                                            ramBytes: 32 * 1_073_741_824, diskUsed: 71, diskFreeBytes: 290_000_000_000,
                                            agents: AgentCount(working: 1, blocked: 1, idle: 0))),

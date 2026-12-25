@@ -2,7 +2,8 @@ import SeatGaugeCore
 import SwiftUI
 
 /// One machine as its LOAD card draws it: a meter each for CPU, memory and
-/// disk, and the agents and the room word in the header.
+/// disk, its Code Factory parts under them when it has any, and the agents,
+/// the parts' one light and the room word in the header.
 struct MachineCard: Equatable, Identifiable {
     struct Line: Equatable, Identifiable {
         let name: String
@@ -14,12 +15,32 @@ struct MachineCard: Equatable, Identifiable {
         var tone: MeterTone { .of(usedPercent: used) }
     }
 
+    /// One part's line: its light, its name, what it says, when it last
+    /// worked and the word for the light.
+    struct PartLine: Equatable, Identifiable {
+        let id: String
+        let light: PartLight
+        let word: String
+        let name: String
+        let says: String
+        let worked: String
+        let help: String
+    }
+
+    /// All the parts' one light, for the header.
+    struct PartsMark: Equatable {
+        let light: PartLight
+        let word: String
+    }
+
     let id: String
     let label: String
     let room: Room?
     let lines: [Line]
     let note: String
     let dimmed: Bool
+    var parts: [PartLine] = []
+    var partsMark: PartsMark? = nil
 
     /// CPU and memory are the 30-second averages, with an arrow when they
     /// are rising or falling; the hover chart has the second-by-second.
@@ -43,8 +64,23 @@ struct MachineCard: Equatable, Identifiable {
             note = last.map { "unreachable, read \(Countdown.text(until: now, now: $0.takenAt)) ago" } ?? reason
         }
         let live: Bool = if case .live = state { true } else { false }
+        let parts = reading?.parts ?? []
         return MachineCard(id: machine.id, label: machine.label, room: live ? summary?.room : nil,
-                           lines: lines, note: note, dimmed: state != nil && !live)
+                           lines: lines, note: note, dimmed: state != nil && !live,
+                           parts: FactoryPart.sorted(parts, now: now, fresh: live).map { part($0, now: now, fresh: live) },
+                           partsMark: FactoryPart.overall(parts, now: now, fresh: live)
+                               .map { PartsMark(light: $0.light, word: "parts \($0.word)") })
+    }
+
+    static func part(_ part: FactoryPart, now: Date, fresh: Bool) -> PartLine {
+        let (light, word) = part.light(now: now, fresh: fresh)
+        // The span since, counted as every countdown is.
+        let worked = part.lastWorked.map { "\(Countdown.text(until: now, now: $0)) ago" } ?? "no work seen"
+        let says = part.problem ?? part.says ?? ""
+        let hears = !part.alerts ? nil : part.hears.map { "alerts go to \($0)" } ?? "nobody hears its alerts"
+        return PartLine(id: part.id, light: light, word: word, name: part.name, says: says, worked: worked,
+                        help: ([part.name, part.project, part.kind.rawValue, says, "last worked: \(worked)", hears] as [String?])
+                            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n"))
     }
 
     static func arrow(_ trend: Trend?) -> String {
@@ -84,6 +120,88 @@ extension Room {
     }
 }
 
+extension PartLight {
+    var color: Color {
+        switch self {
+        case .green: Tone.success
+        case .amber: Tone.warning
+        case .red: Tone.danger
+        case .grey: Tone.inkMuted
+        }
+    }
+
+    /// A shape of its own for each light, so none rests on colour alone.
+    var symbol: String {
+        switch self {
+        case .green: "circle.fill"
+        case .amber: "triangle.fill"
+        case .red: "xmark.square.fill"
+        case .grey: "circle"
+        }
+    }
+}
+
+/// A light: its shape in its colour.
+struct PartMark: View {
+    let light: PartLight
+
+    var body: some View {
+        let side = CardMetrics.scaled(8)
+        Image(systemName: light.symbol).resizable().scaledToFit().frame(width: side, height: side)
+            .foregroundStyle(light.color)
+            .accessibilityLabel(light.rawValue)
+    }
+}
+
+/// The parts, one a line, in a list that scrolls past `resting` lines.
+struct PartsList: View {
+    let parts: [MachineCard.PartLine]
+    @Environment(\.pinnedVerticalFactor) private var pinned
+
+    static let lineHeight: CGFloat = 14
+    static let gap: CGFloat = 4
+    /// Room for the longest common word, `WARNING`.
+    static let wordWidth: CGFloat = 46
+    /// The most lines shown at the resting height. A window dragged taller
+    /// shows more.
+    static let resting = 12
+
+    static func height(parts: Int, factor: CGFloat) -> CGFloat {
+        let lines = CGFloat(min(parts, Int(CGFloat(resting) * factor)))
+        return CardMetrics.scaled(lines * lineHeight + max(0, lines - 1) * gap)
+    }
+
+    var body: some View {
+        let height = Self.height(parts: parts.count, factor: pinned ?? VerticalFit.current)
+        WheelScroll {
+            VStack(alignment: .leading, spacing: CardMetrics.scaled(Self.gap)) {
+                ForEach(parts) { line($0) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(minHeight: height, idealHeight: height, maxHeight: .infinity)
+    }
+
+    private func line(_ part: MachineCard.PartLine) -> some View {
+        HStack(spacing: CardMetrics.headerSpacing) {
+            PartMark(light: part.light)
+            Text(part.name).foregroundStyle(Tone.ink).layoutPriority(1)
+            Text(part.says).foregroundStyle(Tone.inkDim)
+            Spacer(minLength: CardMetrics.Header.spacer)
+            Text(part.worked).foregroundStyle(Tone.inkMuted).fixedSize()
+            Text(part.word.uppercased()).foregroundStyle(part.light.color).fixedSize()
+                .frame(minWidth: CardMetrics.scaled(Self.wordWidth), alignment: .trailing)
+        }
+        .font(Type.mono(CardMetrics.Glance.label))
+        .lineLimit(1)
+        .truncationMode(.tail)
+        .frame(height: CardMetrics.scaled(Self.lineHeight))
+        .contentShape(Rectangle())
+        .help(part.help)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// The LOAD tab: one card per machine in `seats.json` order, in the seat
 /// cards' boxes, columns and rows.
 struct LoadTab: View {
@@ -112,13 +230,26 @@ struct LoadTab: View {
 }
 
 /// The glance face, and on hover the chart over it at the same size, so a
-/// hover never moves the card.
+/// hover never moves the card. A card with parts under its meters takes the
+/// hover on the meters alone, so the list can be read.
 struct MachineCardView: View {
     let card: MachineCard
     var history: [LoadSample] = []
     @State private var hovering = false
 
     var body: some View {
+        VStack(alignment: .leading, spacing: CardMetrics.rowSpacing) {
+            meters
+            // Drawn only while LOAD is open: the window is as tall as its
+            // tallest tab, and a list here must not stretch the seat cards.
+            if !card.parts.isEmpty, GaugeMirror.shared.tab == .load { PartsList(parts: card.parts) }
+        }
+        .modifier(CardBox())
+        .opacity(card.dimmed ? 0.6 : 1)
+        .onHover { if !$0 || card.parts.isEmpty { hovering = $0 } }
+    }
+
+    private var meters: some View {
         glance
             .opacity(hovering ? 0 : 1)
             .overlay(alignment: .top) {
@@ -130,9 +261,7 @@ struct MachineCardView: View {
                 }
             }
             .animation(.easeInOut(duration: CardDetailMetrics.fade), value: hovering)
-            .modifier(CardBox())
-            .opacity(card.dimmed ? 0.6 : 1)
-            .onHover { hovering = $0 }
+            .onHover { if !card.parts.isEmpty { hovering = $0 } }
     }
 
     private func header(legend: Bool) -> some View {
@@ -158,9 +287,16 @@ struct MachineCardView: View {
                     Text("CPU \(card.lines.first?.used ?? 0)%").foregroundStyle(LoadChart.cpuColor)
                     Text("RAM \(card.lines.dropFirst().first?.used ?? 0)%").foregroundStyle(LoadChart.ramColor)
                     Text("10 MIN").foregroundStyle(Tone.inkDim)
-                } else if let room = card.room {
-                    Text(room.word)
-                        .foregroundStyle(room.color)
+                } else {
+                    if let parts = card.partsMark {
+                        PartMark(light: parts.light)
+                        Text(parts.word.uppercased()).foregroundStyle(parts.light.color).lineLimit(1).layoutPriority(1)
+                    }
+                    if let room = card.room {
+                        // One line, or a card at its narrowest wraps it and grows.
+                        Text(room.word)
+                            .foregroundStyle(room.color).lineLimit(1).fixedSize()
+                    }
                 }
             }
             .font(Type.mono(CardMetrics.Header.pickSize))
