@@ -124,8 +124,8 @@ public struct RateCard: Equatable, Sendable, Codable {
 
     /// The bundled list prices, per million tokens; each id is priced on its own. Haiku and the
     /// OpenAI models other than Sol are grouped as "other", the display group the panel totals
-    /// everything else under. OpenAI caches carry no write charge in these logs, so only a read
-    /// price is given. GPT-5.6 Sol is at its list price, not the short promotional one. Haiku 5.5 and
+    /// everything else under. OpenAI's cards give a read price alone: its listed cache write is the
+    /// derived 1.25 times input. GPT-5.6 Sol is at its list price, not the short promotional one. Haiku 5.5 and
     /// the OpenAI models are at their short-context prices: a row adds up an hour's calls, so one
     /// over the long-context threshold can't be told apart.
     public static let bundled = RateCard(version: "2026-12", models: [
@@ -191,13 +191,9 @@ public struct RateCard: Equatable, Sendable, Codable {
         }
     }
 
-    /// This card, with `other`'s price for each model it does not list. A
-    /// model counts as listed under the name the record writes it by, so a
-    /// filled price never clashes with the card's own.
+    /// This card, with `other`'s price for each model it does not list.
     func filled(from other: RateCard) -> RateCard {
-        let listed = Set(models.keys.map { SpendCSV.column($0, first: false) })
-        let missing = other.models.filter { !listed.contains(SpendCSV.column($0.key, first: false)) }
-        return RateCard(version: version, models: models.merging(missing) { own, _ in own })
+        RateCard(version: version, models: models.merging(other.models) { own, _ in own })
     }
 
     public func write(to file: URL) throws {

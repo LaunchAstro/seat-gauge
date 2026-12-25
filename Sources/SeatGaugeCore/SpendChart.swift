@@ -46,6 +46,9 @@ public struct SpendModelTotal: Equatable, Sendable {
 /// A model id as the Spend tab names it: `Opus 5.5`, `Fable 5.1`, `Sol 6.1`,
 /// `Astra 6`. Anything that is neither a Claude nor a GPT id is `Other`.
 public enum ModelName {
+    /// What a Codex log's usage is kept under when the log names no model.
+    public static let unnamed = "unknown"
+
     public static func display(_ model: String) -> String {
         let id = model.lowercased()
         if id.hasPrefix("claude-") {
@@ -126,9 +129,10 @@ public struct SpendChart: Equatable, Sendable {
     /// The model list for the accounts still drawn: one row per model, the
     /// largest first. In dollars each model with no price comes before them
     /// under its own id, the most responses first: the panel at rest shows a
-    /// few rows, and a new model has to be seen the day it appears. With no account line on, it
-    /// follows the total line and counts everything, usage that belongs to
-    /// no account included; with some on, only theirs.
+    /// few rows, and a new model has to be seen the day it appears. Usage whose
+    /// log names no model can never get a price, so it comes last. With no
+    /// account line on, it follows the total line and counts everything, usage
+    /// that belongs to no account included; with some on, only theirs.
     public func modelRows(hiding hidden: Set<String>) -> [SpendModelRow] {
         let accounts = Set(models.map(\.seat)).subtracting([AttributionRecord.unattributed])
         let shown = accounts.filter { !hidden.contains("account:\($0)") }
@@ -142,8 +146,9 @@ public struct SpendChart: Equatable, Sendable {
         }
         let rows = amounts.filter { $0.value > 0 }.map { SpendModelRow(model: $0.key, amount: $0.value, responses: responses[$0.key] ?? 0) }
             .sorted { ($0.amount ?? 0, $1.model) > ($1.amount ?? 0, $0.model) }
-        return unpriced.filter { $0.value > 0 }.sorted { ($0.value, $1.key) > ($1.value, $0.key) }
-            .map { SpendModelRow(model: $0.key, amount: nil, responses: $0.value) } + rows
+        let blank = unpriced.filter { $0.value > 0 }.sorted { ($0.value, $1.key) > ($1.value, $0.key) }
+            .map { SpendModelRow(model: $0.key, amount: nil, responses: $0.value) }
+        return blank.filter { $0.model != ModelName.unnamed } + rows + blank.filter { $0.model == ModelName.unnamed }
     }
 
     /// Every model family added up: all tokens, or all priced dollars, over

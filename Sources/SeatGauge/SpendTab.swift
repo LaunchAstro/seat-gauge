@@ -341,7 +341,8 @@ struct SpendTab: View {
         .lineLimit(1)
         .contentShape(Rectangle())
         .onTapGesture { if !unpriced { mirror.pick(model: row.model) } }
-        .help(unpriced ? "\(row.model) has no list price in this version, so its responses are not in the total"
+        .help(row.model == ModelName.unnamed ? "The log does not say which model these responses used"
+              : unpriced ? "\(row.model) has no list price in this version, so its responses are not in the total"
               : picked ? "Click to draw every model again" : "Click to draw \(row.model) alone")
     }
 

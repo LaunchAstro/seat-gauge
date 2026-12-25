@@ -39,7 +39,7 @@ import SeatGaugeCore
     static let rows = [row("personal", "2026-09-21", "05"), row("default", "2026-09-21", "06"),
                        row("personal", "2026-09-22", "07", "claude-sonnet-5")]
 
-    /// A card that prices the one model these rows use at a figure no
+    /// A card that prices one of the two models these rows use at a figure no
     /// bundled card has, so a chart priced on it is told apart.
     static let odd = RateCard(version: "test", models: ["claude-opus-5": Rate(input: 1234, output: 0, group: "opus")])
 
