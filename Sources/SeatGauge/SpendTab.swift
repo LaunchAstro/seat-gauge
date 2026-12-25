@@ -332,7 +332,6 @@ struct SpendTab: View {
         let picked = !unpriced && mirror.spendModel == row.model
         return HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(unpriced ? row.model : row.model.uppercased()).font(Type.mono(Self.headingLabelSize))
-                .truncationMode(.middle)
                 .foregroundStyle(unpriced ? Tone.warning : picked ? Tone.current.accent : Tone.inkMuted)
             Spacer(minLength: 4)
             Text(row.amount.map(listed.measure.figure) ?? "\(row.responses) unpriced")
