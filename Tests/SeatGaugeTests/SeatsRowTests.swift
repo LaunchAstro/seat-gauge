@@ -237,13 +237,18 @@ import SeatGaugeCore
             #expect(sideways.scrollingDeltaY == 0 && sideways.scrollingDeltaX != 0)
             #expect(WindowController.sideways(sideways) == nil)
             // A turn as it comes does not move the row; the same turn
-            // sideways does, once its smooth scroll has run.
+            // sideways does, by the window's own hand, and stops at each end.
             scroller.scrollWheel(with: event)
             RunLoop.main.run(until: Date().addingTimeInterval(0.6))
             #expect(scroller.contentView.bounds.minX == 0)
-            scroller.scrollWheel(with: sideways)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+            let middle = host.convert(NSPoint(x: host.bounds.midX, y: host.bounds.midY), to: nil)
+            #expect(WindowController.row(at: middle, in: host) === scroller)
+            #expect(WindowController.row(at: NSPoint(x: -50, y: -50), in: host) == nil)
+            WindowController.slide(scroller, by: sideways)
             #expect(scroller.contentView.bounds.minX > 0, "\(scroller.contentView.bounds)")
+            for _ in 0..<20 { WindowController.slide(scroller, by: sideways) }
+            let last = (scroller.documentView?.frame.width ?? 0) - scroller.contentView.bounds.width
+            #expect(abs(scroller.contentView.bounds.minX - last) < 1)
         }
     }
 

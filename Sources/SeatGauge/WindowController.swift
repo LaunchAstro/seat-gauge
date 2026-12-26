@@ -236,7 +236,7 @@ final class WindowController {
         wheel = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak window] event in
             guard event.window === window, !Self.overVerticalList(event, in: window),
                   let sideways = Self.sideways(event) else { return event }
-            return sideways
+            return Self.slideRow(under: sideways, in: window) ? nil : sideways
         }
     }
 
@@ -276,6 +276,31 @@ final class WindowController {
             turned.setIntegerValueField(vertical, value: 0)
         }
         return NSEvent(cgEvent: turned)
+    }
+
+    /// Moves the row under the pointer by a sideways turn; false when none
+    /// there is wider than its window. The row is moved here because SwiftUI's
+    /// scroll view on macOS 26.5 takes a wheel's line steps and does not move.
+    static func slideRow(under event: NSEvent, in window: NSWindow?) -> Bool {
+        guard let root = window?.contentView, let row = row(at: event.locationInWindow, in: root) else { return false }
+        slide(row, by: event)
+        return true
+    }
+
+    static func slide(_ row: NSScrollView, by event: NSEvent) {
+        let clip = row.contentView
+        let last = max(0, (row.documentView?.frame.width ?? 0) - clip.bounds.width)
+        let x = clip.bounds.minX - event.scrollingDeltaX * max(row.horizontalLineScroll, 10)
+        clip.scroll(to: NSPoint(x: min(last, max(0, x)), y: clip.bounds.minY))
+        row.reflectScrolledClipView(clip)
+    }
+
+    /// The scroll view at this point of the window whose content is wider than it shows.
+    static func row(at point: NSPoint, in view: NSView) -> NSScrollView? {
+        guard !view.isHiddenOrHasHiddenAncestor, view.bounds.contains(view.convert(point, from: nil)) else { return nil }
+        if let scroll = view as? NSScrollView, let document = scroll.documentView,
+           document.frame.width > scroll.contentView.bounds.width + 1 { return scroll }
+        return view.subviews.reversed().lazy.compactMap { row(at: point, in: $0) }.first
     }
 
     /// A saved frame is worth restoring for its origin and its width. Its
