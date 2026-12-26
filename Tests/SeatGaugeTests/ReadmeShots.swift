@@ -33,11 +33,15 @@ import SeatGaugeCore
         var height: CGFloat? = nil
         var light = false
         var hovered: SeatID? = nil
+        var view = LoadView.bars
+        var machine: String? = nil
     }
 
     static let shots = [
         Shot(name: "seats", tab: .seats),
         Shot(name: "load", tab: .load),
+        Shot(name: "load-lines", tab: .load, view: .lines),
+        Shot(name: "load-parts", tab: .load, machine: "studio"),
         Shot(name: "spend", tab: .spend),
         // Two rows' height, so the list shows more than its first session.
         Shot(name: "log", tab: .log, height: 280),
@@ -93,8 +97,9 @@ import SeatGaugeCore
         Type.registered = Widths.registerBundledFaces()
         let mirror = GaugeMirror.shared
         let was = (mirror.snapshot, mirror.seats, mirror.tab, mirror.lightAppearance, mirror.machines,
-                   mirror.machineStates, mirror.machineHistory, mirror.sessionLog)
+                   mirror.machineStates, mirror.machineHistory, mirror.sessionLog, mirror.loadView)
         let scratch = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("readme-shots-\(UUID())")
+        let views = StateStore(file: scratch.appendingPathComponent("view.json"))
         defer {
             Type.registered = faces
             mirror.apply(was.0, seats: was.1)
@@ -105,6 +110,8 @@ import SeatGaugeCore
             mirror.machineHistory = was.6
             mirror.sessionLog = was.7
             mirror.hover(nil)
+            mirror.hoveredMachine = nil
+            try? mirror.choose(loadView: was.8, store: views)
             try? FileManager.default.removeItem(at: scratch)
         }
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
@@ -122,6 +129,8 @@ import SeatGaugeCore
             mirror.tab = shot.tab
             mirror.lightAppearance = shot.light
             mirror.hover(nil)
+            mirror.hoveredMachine = nil
+            try mirror.choose(loadView: shot.view, store: views)
             let file = folder.appendingPathComponent("\(shot.name).png")
             try await Self.draw(shot, to: file)
             #expect(FileManager.default.fileExists(atPath: file.path), "\(shot.name)")
@@ -148,9 +157,10 @@ import SeatGaugeCore
         controller.panelHeight.chosen = shot.height
         controller.refit(.now)
         await settle()
-        if let hovered = shot.hovered {
-            GaugeMirror.shared.hover(hovered)
-            // The detail face fades in.
+        if shot.hovered != nil || shot.machine != nil {
+            GaugeMirror.shared.hover(shot.hovered)
+            GaugeMirror.shared.hoveredMachine = shot.machine
+            // The detail face, or a machine's parts, fades in.
             try? await Task.sleep(for: .milliseconds(400))
         }
         await settle()

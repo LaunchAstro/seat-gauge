@@ -85,16 +85,20 @@ public struct FactoryPart: Equatable, Sendable, Codable, Identifiable {
 
     static let clockSlack: TimeInterval = 300
 
-    /// One light for all of a machine's parts, with its word. Green only when
-    /// every part that is not off is green, and grey when none is on or every
-    /// reading is old. Nil when there are none.
+    /// One light for all of a machine's parts, with its word, or how many need
+    /// a look. Green only when every part that is not off is green, and grey
+    /// when none is on or every reading is old. Nil when there are none.
     public static func overall(_ parts: [FactoryPart], now: Date, fresh: Bool = true) -> (light: PartLight, word: String)? {
         guard !parts.isEmpty else { return nil }
         let on = parts.map { $0.light(now: now, fresh: fresh) }.filter { $0.word != "off" }
         if on.isEmpty { return (.grey, "off") }
-        if on.contains(where: { $0.light == .red }) { return (.red, "failed") }
         if on.allSatisfy({ $0.light == .grey }) { return (.grey, "old") }
-        return on.allSatisfy { $0.light == .green } ? (.green, "ok") : (.amber, "check")
+        let failed = on.count { $0.light == .red }
+        let rest = on.filter { $0.light != .red && $0.light != .green }
+        if failed == 0, rest.isEmpty { return (.green, "ok") }
+        let counts = [failed > 0 ? "\(failed) failed" : nil,
+                      rest.isEmpty ? nil : "\(rest.count) \(rest.allSatisfy { $0.word == "late" } ? "late" : "to check")"]
+        return (failed > 0 ? .red : .amber, counts.compactMap { $0 }.joined(separator: " · "))
     }
 
     /// The ones that need a look first, those that stopped reporting before

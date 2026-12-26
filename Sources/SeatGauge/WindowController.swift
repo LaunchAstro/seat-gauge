@@ -92,7 +92,6 @@ final class ContentSizedHostingView: NSHostingView<AnyView> {
         frame.origin.y -= wanted - shown
         frame.size.height += wanted - shown
         window.setFrame(fitter.kept(frame), display: true)
-        fitter.saveChosenHeight()
         // A frame set inside a layout pass is not laid out by it; one more
         // pass places the content for the new height.
         DispatchQueue.main.async { [weak self] in self?.needsLayout = true }
@@ -163,13 +162,6 @@ final class WindowController {
     /// event gives.
     let panelHeight: PanelHeight
 
-    /// Where the user's chosen height is kept once LOAD has been open, 0 for
-    /// none. Until then the saved frame says it.
-    private let chosenKey: String
-
-    /// The window's content height when the drag under way began.
-    private var dragBegan: CGFloat?
-
     /// Turns a mouse wheel's vertical turn into a sideways one, so a row too
     /// wide for the window scrolls under a wheel as it does under a trackpad.
     private var wheel: Any?
@@ -179,7 +171,6 @@ final class WindowController {
     private var widenedFor = 0
 
     init<Content: View>(autosaveName: String = "SeatGaugePanel", rootView: Content) {
-        chosenKey = "\(autosaveName) chosen height"
         let defaultWidth: CGFloat = 520
         window = FramePreservingWindow(
             contentRect: NSRect(x: 0, y: 0, width: defaultWidth, height: 120),
@@ -236,10 +227,7 @@ final class WindowController {
            let kept = fitted(frame, frameHeight: frameHeight),
            PanelPlacement.isOnScreen(kept, visibleFrames: screens) {
             restoredSavedFrame = true
-            // Where a chosen height is on record it is the one, since the
-            // frame may be LOAD's, taller by its parts and nobody's choice.
-            let chosen = UserDefaults.standard.object(forKey: chosenKey) as? Double
-            panelHeight.restored(savedContent: chosen.map { CGFloat($0) } ?? frame.height - chrome,
+            panelHeight.restored(savedContent: frame.height - chrome,
                                  opensAt: content.height)
             window.setFrame(kept, display: false)
         } else {
@@ -426,7 +414,6 @@ final class WindowController {
 
     /// A drag begins: the range is measured and opened before AppKit reads it.
     func startDrag() {
-        dragBegan = window.contentLayoutRect.height
         settle(panelHeight.dragStarted(width: window.contentLayoutRect.width, room: room))
     }
 
@@ -438,19 +425,8 @@ final class WindowController {
     /// The drag's height is the user's; the window settles on the content.
     func endDrag() {
         let shown = window.contentLayoutRect
-        let moved = dragBegan.map { abs($0 - shown.height) >= 1 } ?? true
-        dragBegan = nil
-        settle(panelHeight.dragEnded(shown: moved ? shown.height : nil, width: shown.width, room: room))
-        saveChosenHeight()
+        settle(panelHeight.dragEnded(shown: shown.height, width: shown.width, room: room))
         DispatchQueue.main.async { [weak self] in self?.fit() }
-    }
-
-    /// Keeps the chosen height apart from the frame, from the first time LOAD
-    /// is open.
-    func saveChosenHeight() {
-        let defaults = UserDefaults.standard
-        guard GaugeMirror.shared.tab == .load || defaults.object(forKey: chosenKey) != nil else { return }
-        defaults.set(Double(panelHeight.chosen ?? 0), forKey: chosenKey)
     }
 
     /// Dark or light: the window's appearance, which the marks read, and its

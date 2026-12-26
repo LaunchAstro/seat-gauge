@@ -387,6 +387,9 @@ final class TopClipView: NSClipView {
 struct WheelScroll<Content: View>: NSViewRepresentable {
     /// The tab the list is on.
     var tab = Tab.spend
+    /// Moves the list by this many points each time it changes, which is how
+    /// the arrow keys scroll it.
+    var nudge: CGFloat = 0
     @ViewBuilder let content: Content
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -414,5 +417,20 @@ struct WheelScroll<Content: View>: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         (scroll.documentView as? NSHostingView<Content>)?.rootView = content
+        let moved = nudge - context.coordinator.nudge
+        guard moved != 0 else { return }
+        context.coordinator.nudge = nudge
+        let clip = scroll.contentView
+        let last = max(0, (scroll.documentView?.frame.height ?? 0) - clip.bounds.height)
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: min(last, max(0, clip.bounds.minY + moved))))
+        scroll.reflectScrolledClipView(clip)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(nudge: nudge) }
+
+    /// The nudge last taken.
+    final class Coordinator {
+        var nudge: CGFloat
+        init(nudge: CGFloat) { self.nudge = nudge }
     }
 }

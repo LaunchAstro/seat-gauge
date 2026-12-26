@@ -41,16 +41,19 @@ import SwiftUI
         get { spendChoices.range }
         set { spendChoices.range = newValue }
     }
-    /// Every tab is laid out in one envelope, so a switch moves nothing, but
-    /// for a machine's parts, which make the window taller while LOAD is open.
+    /// Every tab is laid out in one envelope, so a switch moves nothing.
     var tab: Tab = .seats
     var sessionLog = SessionLogFile(updated: .distantPast, sessions: [])
     /// The LOAD tab's machines and what each last read said, set by the
     /// machine loop in `main.swift`.
     var machines: [Machine] = []
     var machineStates: [String: MachineState] = [:]
-    /// Each machine's last ten minutes of CPU and memory, for the hover chart.
+    /// Each machine's last ten minutes of CPU and memory, for LINES.
     var machineHistory: [String: [LoadSample]] = [:]
+    /// The machine under the pointer, whose card shows its parts.
+    var hoveredMachine: String?
+    /// What every machine card draws: its bars, or its moving lines.
+    private(set) var loadView = LoadView.bars
     /// The size the whole panel is drawn at. It is held here rather than in a
     /// global because a view body that reads it is a view body that redraws
     /// when the user changes it: `Type` and `CardMetrics` both read it
@@ -130,6 +133,8 @@ import SwiftUI
     /// out.
     var titleShown = true
     var statusShown = true
+    /// Whether LOAD's switch has room for its words, or is one mark.
+    var switchWords = true
     var chromeMinimum: CGFloat = 0
     /// Set by `main.swift` once the poller exists: one seat's sync from its
     /// card, every seat's from the title bar and the menu.
@@ -184,6 +189,14 @@ import SwiftUI
         set { try? choose(measure: newValue, store: measureStore) }
     }
     var measureStore = StateStore()
+
+    func readLoadView(_ store: StateStore = StateStore()) { loadView = store.load().loadView }
+
+    func choose(loadView view: LoadView, store: StateStore = StateStore()) throws {
+        loadView = view
+        try store.update { $0.loadView = view }
+    }
+
     /// The key of the Spend line the pointer is on, over the line or its
     /// legend entry.
     var spendFocus: String?

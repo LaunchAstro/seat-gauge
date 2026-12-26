@@ -187,13 +187,15 @@ struct TitleTrail: View {
 /// every machine.
 struct SyncPill: View {
     let busy: Bool
+    /// The icon alone, where LOAD's switch needs the word's room.
+    var word = true
     let action: () -> Void
 
     var body: some View {
         let side = TitleBarMetrics.points(TitleBarMetrics.textSize)
         Button(action: action) {
             HStack(spacing: TitleBarMetrics.points(4)) {
-                Text("SYNC")
+                if word { Text("SYNC") }
                 Group {
                     if busy {
                         ProgressView().controlSize(.mini).scaleEffect(side / 16)
@@ -204,10 +206,7 @@ struct SyncPill: View {
                 .frame(width: side, height: side)
             }
             .foregroundStyle(Tone.inkMuted)
-            .padding(.horizontal, TitleBarMetrics.points(7))
-            .padding(.vertical, TitleBarMetrics.points(2))
-            .background(Capsule().fill(Tone.box))
-            .overlay(Capsule().stroke(Tone.rule, lineWidth: 1))
+            .modifier(TitlePill())
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -216,15 +215,71 @@ struct SyncPill: View {
     }
 }
 
-/// Sync all and the tab words: the only things in the title bar that take a
-/// click. Appearance is switched from Settings and the right-click menu.
+/// The title bar's capsule.
+struct TitlePill: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, TitleBarMetrics.points(7))
+            .padding(.vertical, TitleBarMetrics.points(2))
+            .background(Capsule().fill(Tone.box))
+            .overlay(Capsule().stroke(Tone.rule, lineWidth: 1))
+    }
+}
+
+/// `BARS · LINES` for every machine at once, the chosen one in ink. It is in
+/// the title bar because a row over the cards would make the panel taller,
+/// and on a card the pointer would be showing that machine's parts. In a
+/// narrow window it is one mark, of the view a click changes to.
+struct LoadViewSwitch: View {
+    let words: Bool
+    var mirror = GaugeMirror.shared
+
+    var body: some View {
+        if words {
+            HStack(spacing: TitleBarMetrics.points(5)) {
+                ForEach(LoadView.allCases, id: \.self) { view in
+                    if view != LoadView.allCases.first { Text("·").foregroundStyle(Tone.inkDim) }
+                    button(view) { Text(view.rawValue.uppercased()) }
+                        .foregroundStyle(view == mirror.loadView ? Tone.ink : Tone.inkMuted)
+                        .accessibilityAddTraits(view == mirror.loadView ? .isSelected : [])
+                }
+            }
+            .modifier(TitlePill())
+        } else {
+            let side = TitleBarMetrics.points(12)
+            let next = mirror.loadView == .bars ? LoadView.lines : .bars
+            button(next) {
+                Image(systemName: next == .bars ? "chart.bar.fill" : "chart.xyaxis.line")
+                    .resizable().scaledToFit().frame(width: side, height: side)
+            }
+            .foregroundStyle(Tone.inkMuted)
+        }
+    }
+
+    private func button(_ view: LoadView, @ViewBuilder label: () -> some View) -> some View {
+        Button { try? mirror.choose(loadView: view) } label: { label().contentShape(Rectangle()) }
+            .buttonStyle(.plain)
+            .help(view == .bars ? "Show every machine's bars" : "Show every machine's last ten minutes")
+            .accessibilityLabel(view == .bars ? "Show bars" : "Show lines")
+    }
+}
+
+/// LOAD's switch while that tab is open, Sync all and the tab words: the only
+/// things in the title bar that take a click. Appearance is switched from
+/// Settings and the right-click menu.
 struct TitleControls: View {
     var mirror = GaugeMirror.shared
+    /// The tab and the switch's width to measure for; nil is what is shown.
+    var tab: Tab?
+    var words: Bool?
 
     var body: some View {
         HStack(spacing: TitleBarMetrics.gap) {
             ShowSeatMenu(offstage: mirror.model(at: Date()).offstage)
-            SyncPill(busy: !mirror.syncing.isEmpty) {
+            let load = (tab ?? mirror.tab) == .load, words = words ?? mirror.switchWords
+            // First, so opening LOAD moves nothing after it.
+            if load { LoadViewSwitch(words: words) }
+            SyncPill(busy: !mirror.syncing.isEmpty, word: !load || words) {
                 mirror.syncAll()
                 mirror.readMachines()
             }
@@ -232,7 +287,11 @@ struct TitleControls: View {
                 if one != Tab.allCases.first { Text("·").foregroundStyle(Tone.inkDim) }
                 Text(one.title)
                     .foregroundStyle(one == mirror.tab ? Tone.ink : Tone.inkMuted)
-                    .onTapGesture { mirror.tab = one }
+                    .onTapGesture {
+                        mirror.tab = one
+                        // The switch comes or goes with LOAD, and the bar is laid out for it.
+                        mirror.refit()
+                    }
             }
         }
         .font(Type.titleMono(TitleBarMetrics.textSize))
@@ -339,8 +398,14 @@ extension WindowController {
         let hosts = titleBarHosts
         guard hosts.count == 2 else { return }
         let height = max(chrome, 1)
-        let controls = Self.width(of: TitleControls())
         let mirror = GaugeMirror.shared
+        // The switch's words when the row holds them, else its mark, which is
+        // no wider than the row on the other tabs, so opening LOAD never
+        // widens the window.
+        let spelled = Self.width(of: TitleControls(words: true))
+        let words = window.frame.width >= TitleBarMetrics.minimumWidth(buttons: buttonsEdge, controls: spelled)
+        if mirror.switchWords != words { mirror.switchWords = words }
+        let controls = words ? spelled : Self.width(of: TitleControls(words: false))
         let full = Self.width(of: TitleText())
         let shows = TitleBarMetrics.showsTitle(width: window.frame.width, buttons: buttonsEdge, title: full,
                                                controls: controls)
@@ -357,7 +422,8 @@ extension WindowController {
         let lead = title + (given > 0 ? (title > 0 ? TitleBarMetrics.gap : 0) + given : 0)
         if hosts[0].frame.width != lead { hosts[0].setFrameSize(NSSize(width: lead, height: height)) }
         if hosts[1].frame.width != controls { hosts[1].setFrameSize(NSSize(width: controls, height: height)) }
-        let minimum = TitleBarMetrics.minimumWidth(buttons: buttonsEdge, controls: controls)
+        let least = max(Self.width(of: TitleControls(words: false)), Self.width(of: TitleControls(tab: .seats)))
+        let minimum = TitleBarMetrics.minimumWidth(buttons: buttonsEdge, controls: least)
         if GaugeMirror.shared.chromeMinimum != minimum { GaugeMirror.shared.chromeMinimum = minimum }
     }
 }
