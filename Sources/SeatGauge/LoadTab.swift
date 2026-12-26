@@ -240,6 +240,9 @@ struct MachineCardView: View {
     let card: MachineCard
     var history: [LoadSample] = []
     @FocusState private var focused: Bool
+    /// Whether a key brought the focus here or was pressed on it. With macOS
+    /// keyboard navigation on, a window hands its first card the focus as it opens.
+    @State private var keyed = false
     @State private var steps = 0
     /// What the bars have, which is what the parts get.
     @State private var room: CGFloat = 0
@@ -247,7 +250,7 @@ struct MachineCardView: View {
     private var mirror: GaugeMirror { .shared }
     /// A hidden tab's card still lies under the pointer.
     private var hasParts: Bool { !card.parts.isEmpty && mirror.tab == .load }
-    private var showsParts: Bool { hasParts && (focused || mirror.hoveredMachine == card.id) }
+    private var showsParts: Bool { hasParts && ((focused && keyed) || mirror.hoveredMachine == card.id) }
 
     var body: some View {
         let lines = mirror.loadView == .lines
@@ -279,9 +282,17 @@ struct MachineCardView: View {
         // As a button takes it: with Tab, when macOS has keyboard navigation on.
         .focusable(hasParts, interactions: .activate)
         .focused($focused)
-        .onKeyPress(.downArrow) { steps += 1; return .handled }
-        .onKeyPress(.upArrow) { steps -= 1; return .handled }
+        .onChange(of: focused) { keyed = focused && NSApp.currentEvent?.type == .keyDown }
+        .onKeyPress(.downArrow) { move(1) }
+        .onKeyPress(.upArrow) { move(-1) }
         .onKeyPress(.escape) { focused = false; return .handled }
+    }
+
+    /// The first press on a card whose list is not up shows it; the next move it.
+    private func move(_ step: Int) -> KeyPress.Result {
+        if showsParts { steps += step }
+        keyed = true
+        return .handled
     }
 
     private var header: some View {
