@@ -20,9 +20,15 @@ SEATS: how much of each seat's 5-hour and weekly windows is used and when each r
 
 Hover over a card for its detail: whether its weekly window will run out or go unused at this rate, and its recent spend.
 
-![The LOAD tab: two machines, Studio marked free and Laptop marked busy, each with CPU, memory and disk bars and how many agents are working; under Studio's bars, six made-up scripts and agents, each with a light, when it last worked and a word](docs/images/load.png)
+![The LOAD tab: two machines, Studio marked free and Laptop marked busy, each with CPU, memory and disk bars and how many agents are working; Studio's header also has a red light and says one part failed and one is late](docs/images/load.png)
 
-LOAD: CPU, memory and disk for this Mac and any Mac you reach over ssh, the agents working on each, and whether it has room for more. A machine that runs a Code Factory also lists its scripts and standing agents, each with a light: see [Code Factory parts](docs/code-factory-parts.md).
+LOAD: CPU, memory and disk for this Mac and any Mac you reach over ssh, the agents working on each, and whether it has room for more. BARS or LINES in the title bar picks what every machine draws; in a narrow window it is one mark.
+
+![The LOAD tab set to LINES: each machine's CPU and memory as two moving lines over the last ten minutes](docs/images/load-lines.png)
+
+A machine that runs a Code Factory has one light for its scripts and standing agents in its header, and the count of any that need a look. Hover over it, or move to it with Tab when macOS has keyboard navigation on, to see each one: see [Code Factory parts](docs/code-factory-parts.md).
+
+![The LOAD tab with the pointer on Studio, whose bars give way to a list of made-up scripts and agents, each with a light, what it says, when it last worked and a word](docs/images/load-parts.png)
 
 ![The SPEND tab: tokens per day over the last 28 days, a line per account and one for the total, beside each model's total](docs/images/spend.png)
 
@@ -181,7 +187,7 @@ Dates are ISO 8601 with the local offset. The file names no single seat to use, 
 
 The Log tab needs herdr, a terminal workspace manager for coding agents, on each machine it reads; without it the tab stays empty. It publishes one row per observed agent session to `log.json`, with metadata, times and token totals, from each configured machine. See [Session log](docs/session-log.md) for the schema, the freshness rules and how to install the remote helper.
 
-Beside it, `machines.json` holds each machine's load, read every 5 seconds: this Mac, and any other added as below. The panel shows the same figures on its LOAD tab, and hovering a machine card draws its CPU and memory over the last ten minutes.
+Beside it, `machines.json` holds each machine's load, read every 5 seconds: this Mac, and any other added as below. The panel shows the same figures on its LOAD tab, where LINES draws each machine's CPU and memory over the last ten minutes.
 
 - `machines`: one object per machine, with `id`, `label`, `reachable`, `stale`, `problem` (why the last read failed, or `null`) and `read_at`.
 - `room`: `free`, `busy` or `full`, and `why`, the lines that set it (empty when free). Busy from 60 percent CPU or memory over 30 seconds, a load of 2 per core, or under 25 GB of disk left; full from 85 percent, 3 per core, or under 10 GB.

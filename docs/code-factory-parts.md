@@ -1,6 +1,6 @@
 # Code Factory parts
 
-A Code Factory is the set of scripts and standing agents that keep coding agents at work on a machine. This page is version 1 of the small files that let the LOAD tab show each of those parts under its machine, with a light. Seat Gauge only reads them: it starts, stops and changes nothing.
+A Code Factory is the set of scripts and standing agents that keep coding agents at work on a machine. This page is version 1 of the small files that let the LOAD tab show each of those parts on its machine's card, with a light. Seat Gauge only reads them: it starts, stops and changes nothing.
 
 ## The folder
 
@@ -53,9 +53,11 @@ The first line that fits decides. When the machine did not answer its last read,
 | amber triangle | `late` | It has not worked within its interval. A running process alone is never green. |
 | green dot | `ok` | It worked within its interval. |
 
-The machine's header carries one light for all of them: red when any part is red, green only when every part that is not off is green, grey when none is on or every reading is old, and amber otherwise.
+The machine's header carries one light for all of them: red when any part is red, green only when every part that is not off is green, grey when none is on or every reading is old, and amber otherwise. Beside a red or amber light it counts the parts that failed, and those that are late or need another look.
 
-The list runs red, amber, `old`, green, then `off`, and by name within each.
+The list takes the place of the machine's bars or lines while the pointer or the keyboard is on its card. Up and Down scroll it from the keyboard, and VoiceOver reads each part from the light in the header.
+
+It runs red, amber, `old`, green, then `off`, and by name within each.
 
 `machines.json` holds everything the list shows, and Seat Gauge copies it to every other Mac on its list, so keep client names and anything private out of these files.
 

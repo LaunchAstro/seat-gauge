@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SwiftUI
 import Testing
 
 import SeatGaugeCore
@@ -14,11 +15,13 @@ import SeatGaugeCore
                        diskFreeBytes: 1, agents: nil, parts: parts)
     }
 
-    static let parts = [
+    static let parts = parts(at: now)
+
+    static func parts(at now: Date) -> [FactoryPart] { [
         FactoryPart(id: "a", name: "Example watcher", lastWorked: now.addingTimeInterval(-240), says: "12 checks",
                     alerts: true, hears: "the orchestrator", written: now),
         FactoryPart(id: "b", name: "Example runner", alerts: true, written: now),
-    ]
+    ] }
 
     @Test func eachPartIsALineAndTheHeaderHasOneLight() {
         let card = MachineCard.make(.here, state: .live(Self.reading(Self.parts)), now: Self.now)
@@ -40,7 +43,7 @@ import SeatGaugeCore
     /// The panel on LOAD with `parts` on its one machine, laid out by the real
     /// window; the mirror goes back as it was.
     static func panel(_ parts: [FactoryPart]?, width: CGFloat? = nil,
-                      _ body: (WindowController, () async throws -> Void) async throws -> Void) async throws {
+                      _ body: @MainActor (WindowController, @MainActor () async throws -> Void) async throws -> Void) async throws {
         _ = NSApplication.shared
         let mirror = GaugeMirror.shared
         let was = (mirror.tab, mirror.machines, mirror.machineStates, mirror.loadView)
@@ -65,7 +68,7 @@ import SeatGaugeCore
             frame.size.width = width
             built.window.setFrame(frame, display: true)
         }
-        let settle = {
+        let settle: @MainActor () async throws -> Void = {
             built.refit()
             try await Task.sleep(for: .milliseconds(300))
         }
@@ -90,7 +93,7 @@ import SeatGaugeCore
         }
         try await Self.panel(Self.many) { built, settle in
             let mirror = GaugeMirror.shared
-            func height() -> CGFloat { built.window.contentLayoutRect.height }
+            @MainActor func height() -> CGFloat { built.window.contentLayoutRect.height }
             #expect(bare > 0 && abs(height() - bare) < 1)
             #expect(Self.list(in: built.window) == nil)
             let store = StateStore(file: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("lines-\(UUID()).json"))
@@ -104,10 +107,41 @@ import SeatGaugeCore
             let list = try #require(Self.list(in: built.window))
             #expect(list.contentView.bounds.height > 40)
             #expect((list.documentView?.frame.height ?? 0) > list.contentView.bounds.height, "nine parts scroll")
+            let shown = CGFloat(PartsList.lines(in: list.contentView.bounds.height))
+            let all = 9 * CardMetrics.scaled(PartsList.lineHeight) + 8 * Self.gap(list, shown)
+            #expect(abs((list.documentView?.frame.height ?? 0) - all) < 1, "no line is cut through")
             mirror.hoveredMachine = nil
             try await settle()
             #expect(Self.list(in: built.window) == nil)
         }
+    }
+
+    @Test func theArrowKeysMoveTheListALine() async throws {
+        let lines = Self.many.map { MachineCard.part($0, now: Self.now, fresh: true) }
+        func list(_ steps: Int) -> PartsList { PartsList(parts: lines, height: 60, steps: steps) }
+        let host = NSHostingView(rootView: list(0))
+        host.frame = NSRect(x: 0, y: 0, width: 400, height: 60)
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(100))
+        let scroll = try #require(VerticalLists.all.allObjects.first { $0.window === window })
+        // Whole lines, and the first `steps` of them passed.
+        for (steps, passed) in [(1, 1), (2, 2), (1, 1), (-3, 0)] {
+            host.rootView = list(steps)
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(100))
+            let shown = CGFloat(PartsList.lines(in: 60))
+            let line = (scroll.contentView.bounds.height + Self.gap(scroll, shown)) / shown
+            #expect(abs(scroll.contentView.bounds.minY - CGFloat(passed) * line) < 1, "\(steps)")
+        }
+    }
+
+    /// The space between the lines `scroll` shows, when it shows `lines` whole ones.
+    static func gap(_ scroll: NSScrollView, _ lines: CGFloat) -> CGFloat {
+        (scroll.contentView.bounds.height - lines * CardMetrics.scaled(PartsList.lineHeight)) / (lines - 1)
     }
 
     @Test func theSwitchNeverWidensANarrowWindow() async throws {
@@ -147,7 +181,10 @@ import SeatGaugeCore
     }
 
     @Test func voiceOverReadsEveryPartWithNoHover() async throws {
-        try await Self.panel(Self.parts) { built, _ in
+        try await Self.panel(Self.parts(at: Date())) { built, _ in
+            // SwiftUI builds the tree once something asks for it, as VoiceOver does.
+            _ = NSApp.perform(Selector(("accessibilitySetValue:forAttribute:")), with: true, with: "AXEnhancedUserInterface")
+            try await Task.sleep(for: .milliseconds(300))
             let said = Self.spoken(under: built.window.contentView)
             #expect(said.contains { $0.hasSuffix("parts, red: 1 failed") }, "\(said)")
             for part in ["Example runner, unheard, no work seen", "Example watcher, ok, 12 checks, 4m ago"] {

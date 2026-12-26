@@ -155,26 +155,35 @@ struct PartMark: View {
     }
 }
 
-/// The parts, one a line, the worst first, in the height it is given: it
-/// scrolls when they are more than fit.
+/// The parts, one a line, the worst first. It shows as many whole lines as
+/// the height holds, spread over it, and scrolls when there are more.
 struct PartsList: View {
     let parts: [MachineCard.PartLine]
+    let height: CGFloat
     /// How many lines the arrow keys have moved it.
     var steps = 0
 
     static let lineHeight: CGFloat = 14
-    static let gap: CGFloat = 4
+    static let gap: CGFloat = 1
     /// Room for the longest common word, `WARNING`.
     static let wordWidth: CGFloat = 46
 
+    /// How many whole lines `height` holds.
+    static func lines(in height: CGFloat) -> Int {
+        let gap = CardMetrics.scaled(gap)
+        return max(1, Int((height + gap) / (CardMetrics.scaled(lineHeight) + gap)))
+    }
+
     var body: some View {
-        WheelScroll(tab: .load, nudge: CGFloat(steps) * CardMetrics.scaled(Self.lineHeight + Self.gap)) {
-            VStack(alignment: .leading, spacing: CardMetrics.scaled(Self.gap)) {
-                ForEach(parts) { line($0) }
+        let line = CardMetrics.scaled(Self.lineHeight), shown = CGFloat(Self.lines(in: height))
+        let gap = min(4 * CardMetrics.scaled(Self.gap), max(0, height - shown * line) / max(1, shown - 1))
+        WheelScroll(tab: .load, nudge: CGFloat(steps) * (line + gap)) {
+            VStack(alignment: .leading, spacing: gap) {
+                ForEach(parts) { self.line($0) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(minHeight: 0, idealHeight: 0, maxHeight: .infinity)
+        .frame(height: shown * line + (shown - 1) * gap)
     }
 
     private func line(_ part: MachineCard.PartLine) -> some View {
@@ -232,6 +241,8 @@ struct MachineCardView: View {
     var history: [LoadSample] = []
     @FocusState private var focused: Bool
     @State private var steps = 0
+    /// What the bars have, which is what the parts get.
+    @State private var room: CGFloat = 0
 
     private var mirror: GaugeMirror { .shared }
     /// A hidden tab's card still lies under the pointer.
@@ -248,10 +259,11 @@ struct MachineCardView: View {
                     .accessibilityHidden(lines)
                     // All the card has, so a window dragged taller shows more parts.
                     .frame(maxHeight: .infinity, alignment: .top)
-                    .overlay {
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
+                    .overlay(alignment: .top) {
                         if showsParts {
                             // The header's light reads them out.
-                            PartsList(parts: card.parts, steps: steps).accessibilityHidden(true)
+                            PartsList(parts: card.parts, height: room, steps: steps).accessibilityHidden(true)
                         } else if lines {
                             graph
                         }
@@ -282,8 +294,8 @@ struct MachineCardView: View {
                 .fixedSize()
             // The agents ride in the header, so the card is as tall as a
             // seat card and the panel keeps no empty strip under them. Over
-            // the parts it says how many there are, since some may be below.
-            Text(showsParts ? "\(card.parts.count) part\(card.parts.count == 1 ? "" : "s")" : card.note)
+            // the parts it says how many there are.
+            Text(showsParts ? partsNote : card.note)
                 .font(Type.mono(CardMetrics.Header.seat))
                 .tracking(CardMetrics.scaled(CardMetrics.Header.seatTracking))
                 .foregroundStyle(Tone.inkMuted)
@@ -295,6 +307,8 @@ struct MachineCardView: View {
                     PartMark(light: parts.light)
                     Text(parts.word.uppercased()).foregroundStyle(parts.light.color).lineLimit(1)
                 }
+                // Apart from the room word, which is not about the parts.
+                .padding(.trailing, CardMetrics.headerSpacing)
                 .layoutPriority(1)
                 // VoiceOver steps into the light for every part, with no
                 // pointer and no hover.
@@ -310,6 +324,11 @@ struct MachineCardView: View {
         .font(Type.mono(CardMetrics.Header.pickSize))
         .tracking(CardMetrics.Header.pickTracking)
         .frame(minHeight: SeatMark.side(TextScale.current))
+    }
+
+    private var partsNote: String {
+        let count = card.parts.count
+        return "\(count) part\(count == 1 ? "" : "s")" + (count > PartsList.lines(in: room) ? " · scroll" : "")
     }
 
     private var bars: some View {
