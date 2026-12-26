@@ -86,6 +86,25 @@ import Testing
         // Every account off: the list follows the total line and counts it all.
         #expect(chart.modelRows(hiding: ["account:home", "account:work"]).first?.amount == 4_000_000)
         let dollars = SpendChart.make(rows: rows, rates: .bundled, measure: .usd, now: Self.now)
-        #expect(dollars.modelRows(hiding: []).map(\.model) == ["Astra 6", "Opus 5.5", "unpriced"])
+        #expect(dollars.modelRows(hiding: []).map(\.model) == ["local-model", "Astra 6", "Opus 5.5"])
+    }
+
+    @Test("a model with no price is named by its id in dollars, the most responses first, over the accounts left on")
+    func unpricedAreNamed() {
+        let rows = [Self.row("work", "claude-opus-5-5", input: 1_000_000), Self.row("work", "gpt-99-new", input: 5),
+                    Self.row("home", "claude-opus-99", input: 5), Self.row("work", "claude-opus-99", input: 5),
+                    // An id that reads like a priced model's name is still its own row.
+                    Self.row("home", "Opus 5.5", input: 5), Self.row("work", "unknown", input: 5)]
+        let chart = SpendChart.make(rows: rows, rates: .bundled, measure: .usd, now: Self.now)
+        #expect(chart.modelRows(hiding: []) == [
+            SpendModelRow(model: "claude-opus-99", amount: nil, responses: 2),
+            SpendModelRow(model: "Opus 5.5", amount: nil, responses: 1),
+            SpendModelRow(model: "gpt-99-new", amount: nil, responses: 1),
+            SpendModelRow(model: "Opus 5.5", amount: 4, responses: 1),
+            SpendModelRow(model: "unknown", amount: nil, responses: 1),
+        ])
+        #expect(chart.modelRows(hiding: ["account:home"]).filter { $0.amount == nil }.map(\.model)
+            == ["claude-opus-99", "gpt-99-new", "unknown"])
+        #expect(chart.totals.first { $0.group == SpendChart.unpriced }?.responses == 5)
     }
 }

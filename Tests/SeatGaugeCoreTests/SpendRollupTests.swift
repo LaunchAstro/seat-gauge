@@ -170,10 +170,10 @@ import SeatGaugeCore
         #expect(run.rows.map(\.seat).contains("team"))
     }
 
-    @Test("the bundled card is version 2026-10 and derives cache rates from input")
+    @Test("the bundled card is version 2026-12 and derives cache rates from input")
     func pricesFromTheRateCard() throws {
         let card = RateCard.bundled
-        #expect(card.version == "2026-10")
+        #expect(card.version == "2026-12")
 
         let opus = try #require(card.rate(for: "claude-opus-5"))
         #expect(opus.input == Decimal(5) && opus.output == Decimal(25))
@@ -198,6 +198,19 @@ import SeatGaugeCore
         let cell = TokenCounts(responses: 2, input: 3000, output: 500, thinking: 50,
                                cacheRead: 30000, cacheWrite5m: 500, cacheWrite1h: 100)
         #expect(card.usd(model: "claude-opus-5", counts: cell) == Decimal(string: "0.046625"))
+    }
+
+    @Test("each model the December logs name has its own list price", arguments: [
+        ("claude-opus-5-6", "4", "20", "0.20"), ("claude-sonnet-5-6", "2", "10", "0.10"),
+        ("claude-sonnet-5-5", "2", "10", "0.10"), ("claude-fable-5-2", "8", "40", "0.20"),
+        ("gpt-6.3-astra", "8", "40", "0.40"), ("gpt-6.2-astra", "8", "40", "0.40"),
+        ("gpt-6.2-sol", "2", "10", "0.10"), ("gpt-6.1-terra", "1", "5", "0.05"),
+    ])
+    func decemberPrices(model: String, input: String, output: String, read: String) throws {
+        let rate = try #require(RateCard.bundled.rate(for: model))
+        #expect(rate.input == Decimal(string: input))
+        #expect(rate.output == Decimal(string: output))
+        #expect(rate.readCache == Decimal(string: read))
     }
 
     @Test("a model the card does not carry is unpriced, not zero and not a neighbour")
@@ -357,5 +370,20 @@ import SeatGaugeCore
         let written = scratch.directory.appendingPathComponent("rates.json")
         try RateCard.bundled.write(to: written)
         #expect(RateCard.load(written) == RateCard.bundled)
+    }
+
+    @Test("a rates.json from an older version keeps its own prices and never hides a model it does not list")
+    func anOlderCardIsFilledFromTheBundledOne() throws {
+        let scratch = try Scratch()
+        defer { scratch.remove() }
+        let file = scratch.directory.appendingPathComponent("rates.json")
+        try RateCard(version: "2026-10", models: ["claude-opus-5-5": Rate(input: 3, output: 7, group: "Opus")])
+            .write(to: file)
+        let card = RateCard.load(file)
+        #expect(card.version == "2026-10")
+        #expect(card.rate(for: "claude-opus-5-5")?.input == 3)
+        #expect(card.rate(for: "claude-opus-5-6") == RateCard.bundled.rate(for: "claude-opus-5-6"))
+        #expect(card.rate(for: "gpt-6.3-astra") == RateCard.bundled.rate(for: "gpt-6.3-astra"))
+        #expect(card.rate(for: "claude-opus-4-1") == nil)
     }
 }

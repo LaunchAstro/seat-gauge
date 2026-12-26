@@ -65,7 +65,7 @@ public struct TokenCounts: Equatable, Sendable, Codable {
 /// One model's list price, per million tokens. The three cache figures are
 /// derived from input when the card does not give them: a tenth for a read,
 /// 1.25 times for a 5-minute write and twice for a 1-hour write. `group` is
-/// display only, so Fable's two ids can be priced apart and drawn together.
+/// display only, so ids of one family can be priced apart and drawn together.
 public struct Rate: Equatable, Sendable, Codable {
     public let input, output: Decimal
     public let cacheRead, cacheWrite5m, cacheWrite1h: Decimal?
@@ -122,27 +122,36 @@ public struct RateCard: Equatable, Sendable, Codable {
                   models: try c.decode([String: Rate].self, forKey: .models))
     }
 
-    /// The bundled list prices, per million tokens; Fable's two ids are priced apart. Haiku and the
+    /// The bundled list prices, per million tokens; each id is priced on its own. Haiku and the
     /// OpenAI models other than Sol are grouped as "other", the display group the panel totals
-    /// everything else under. OpenAI caches carry no write charge in these logs, so only a read
-    /// price is given. GPT-5.6 Sol is at its list price, not the short promotional one.
-    public static let bundled = RateCard(version: "2026-10", models: [
+    /// everything else under. OpenAI's cards give a read price alone: its listed cache write is the
+    /// derived 1.25 times input. GPT-5.6 Sol is at its list price, not the short promotional one. Haiku 5.5 and
+    /// the OpenAI models are at their short-context prices: a row adds up an hour's calls, so one
+    /// over the long-context threshold can't be told apart.
+    public static let bundled = RateCard(version: "2026-12", models: [
+        "claude-opus-5-6": Rate(input: 4, output: 20, cacheRead: Decimal(string: "0.20")!, group: "Opus"),
         "claude-opus-5-5": Rate(input: 4, output: 20, cacheRead: Decimal(string: "0.20")!, group: "Opus"),
         "claude-opus-5": Rate(input: 5, output: 25, group: "Opus"),
         "claude-opus-4-8": Rate(input: 5, output: 25, group: "Opus"),
         "claude-fable-5": Rate(input: 10, output: 50, cacheRead: 1, group: "Fable"),
         "claude-fable-5-1": Rate(input: 10, output: 50, cacheRead: Decimal(string: "0.25")!,
                                  group: "Fable"),
-        "claude-sonnet-5-5": Rate(input: 2, output: 10, cacheRead: Decimal(string: "0.20")!, group: "Sonnet"),
+        "claude-fable-5-2": Rate(input: 8, output: 40, cacheRead: Decimal(string: "0.20")!, group: "Fable"),
+        "claude-sonnet-5-6": Rate(input: 2, output: 10, cacheRead: Decimal(string: "0.10")!, group: "Sonnet"),
+        "claude-sonnet-5-5": Rate(input: 2, output: 10, cacheRead: Decimal(string: "0.10")!, group: "Sonnet"),
         "claude-sonnet-5": Rate(input: 2, output: 10, group: "Sonnet"),
         "claude-haiku-5-5": Rate(input: Decimal(string: "0.10")!, output: Decimal(string: "0.50")!, group: "other"),
         "claude-haiku-4-5-20251001": Rate(input: 1, output: 5, group: "other"),
+        "gpt-6.2-sol": Rate(input: 2, output: 10, cacheRead: Decimal(string: "0.10")!, group: "Sol"),
         "gpt-6.1-sol": Rate(input: 2, output: 10, cacheRead: Decimal(string: "0.10")!, group: "Sol"),
         "gpt-6-sol": Rate(input: 2, output: 10, cacheRead: Decimal(string: "0.20")!, group: "Sol"),
         "gpt-5.6-sol": Rate(input: 5, output: 30, cacheRead: Decimal(string: "0.50")!, group: "Sol"),
+        "gpt-6.3-astra": Rate(input: 8, output: 40, cacheRead: Decimal(string: "0.40")!, group: "other"),
+        "gpt-6.2-astra": Rate(input: 8, output: 40, cacheRead: Decimal(string: "0.40")!, group: "other"),
         "gpt-6-astra": Rate(input: 10, output: 50, cacheRead: 1, group: "other"),
         "gpt-6-luna": Rate(input: Decimal(string: "0.10")!, output: Decimal(string: "0.50")!,
                            cacheRead: Decimal(string: "0.01")!, group: "other"),
+        "gpt-6.1-terra": Rate(input: 1, output: 5, cacheRead: Decimal(string: "0.05")!, group: "other"),
         "gpt-5.6-terra": Rate(input: 2, output: 12, cacheRead: Decimal(string: "0.20")!, group: "other"),
         "gpt-5.5": Rate(input: 5, output: 30, cacheRead: Decimal(string: "0.50")!, group: "other"),
     ])
@@ -168,15 +177,23 @@ public struct RateCard: Equatable, Sendable, Codable {
 
     /// A card that is not there, or will not decode, leaves the bundled one in
     /// use. Pricing nothing is worse than pricing on a table one version old.
+    /// A card that is there sets the price of every model it lists, and the
+    /// bundled one prices the rest, so a file written for an older version
+    /// never hides a model this version has a price for.
     public static func load(_ file: URL = RateCard.defaultFile,
                             log: (String) -> Void = { _ in }) -> RateCard {
         guard let data = FileManager.default.contents(atPath: file.path) else { return .bundled }
         do {
-            return try JSONDecoder().decode(RateCard.self, from: data)
+            return try JSONDecoder().decode(RateCard.self, from: data).filled(from: .bundled)
         } catch {
             log("rates: \(file.lastPathComponent) could not be read, the bundled card stays in use")
             return .bundled
         }
+    }
+
+    /// This card, with `other`'s price for each model it does not list.
+    func filled(from other: RateCard) -> RateCard {
+        RateCard(version: version, models: models.merging(other.models) { own, _ in own })
     }
 
     public func write(to file: URL) throws {
