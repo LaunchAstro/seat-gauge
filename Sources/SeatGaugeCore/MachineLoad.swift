@@ -70,9 +70,11 @@ public struct MachineReading: Equatable, Sendable, Codable {
     public let diskFreeBytes: Int64
     /// Nil when the machine has no herdr, or herdr did not answer.
     public let agents: AgentCount?
+    /// The machine's Code Factory parts; nil when it has no parts folder.
+    public var parts: [FactoryPart]?
 
     public init(takenAt: Date, cpuUsed: Int, load: [Double], cores: Int, ramUsed: Int, ramBytes: Int64,
-                diskUsed: Int, diskFreeBytes: Int64, agents: AgentCount?) {
+                diskUsed: Int, diskFreeBytes: Int64, agents: AgentCount?, parts: [FactoryPart]? = nil) {
         self.takenAt = takenAt
         self.cpuUsed = cpuUsed
         self.load = load
@@ -82,6 +84,7 @@ public struct MachineReading: Equatable, Sendable, Codable {
         self.diskUsed = diskUsed
         self.diskFreeBytes = diskFreeBytes
         self.agents = agents
+        self.parts = parts
     }
 
     public var loadPerCore: Double { cores > 0 ? (load.first ?? 0) / Double(cores) : 0 }
@@ -174,6 +177,7 @@ public enum MachineProbe {
         #"echo "cpu $(top -l 2 -n 0 -s 1 | grep 'CPU usage' | tail -1)""#,
         #"h=$(command -v herdr || echo "$HOME/.local/bin/herdr")"#,
         #"[ -x "$h" ] && echo "agents $("$h" agent list 2>/dev/null | tr -d '\n')""#,
+    ] + FactoryProbe.script + [
         #"echo end"#,
     ]
 
@@ -201,7 +205,8 @@ public enum MachineProbe {
         return MachineReading(takenAt: now, cpuUsed: clamp(100 - idle), load: load, cores: cores,
                               ramUsed: clamp(100 - Double(memoryFree)), ramBytes: ramBytes,
                               diskUsed: disk.used, diskFreeBytes: disk.free,
-                              agents: fields["agents"].flatMap(agents))
+                              agents: fields["agents"].flatMap(agents),
+                              parts: FactoryProbe.parts(lines, agents: fields["agents"], at: now))
     }
 
     /// A load average no Mac reaches, a thousand times the busiest, and
@@ -470,9 +475,14 @@ public struct MachinesFile: Encodable, Equatable, Sendable {
         public let ram: Memory?
         public let disk: Disk?
         public let agents: AgentCount?
+        /// One light for all the parts, and the parts, those that need a look
+        /// first; both nil when the machine has no parts folder.
+        public let partsLight: PartLight?
+        public let parts: [Part]?
 
         enum CodingKeys: String, CodingKey {
             case id, label, reachable, stale, problem, readAt = "read_at", room, why, cpu, ram, disk, agents
+            case partsLight = "parts_light", parts
         }
 
         // Every key written, `null` included, so a reader never has to ask
@@ -491,6 +501,8 @@ public struct MachinesFile: Encodable, Equatable, Sendable {
             try keys.encode(ram, forKey: .ram)
             try keys.encode(disk, forKey: .disk)
             try keys.encode(agents.map(Agents.init), forKey: .agents)
+            try keys.encode(partsLight, forKey: .partsLight)
+            try keys.encode(parts, forKey: .parts)
         }
     }
 
@@ -551,6 +563,52 @@ public struct MachinesFile: Encodable, Equatable, Sendable {
         }
     }
 
+    /// A part as the LOAD tab draws it: its light, `why` in one word, and
+    /// what its file says.
+    public struct Part: Encodable, Equatable, Sendable {
+        public let name: String
+        public let project: String?
+        public let kind: FactoryPart.Kind
+        public let light: PartLight
+        public let why: String
+        public let lastWorked: String?
+        public let says: String?
+        public let alerts: Bool
+        public let hears: String?
+        public let state: FactoryPart.State?
+        public let pid: Int?
+        public let writtenAt: String
+        enum CodingKeys: String, CodingKey {
+            case name, project, kind, light, why, lastWorked = "last_worked", says, alerts, hears, state, pid
+            case writtenAt = "written_at"
+        }
+
+        init(_ part: FactoryPart, now: Date, fresh: Bool, dates: ISO8601DateFormatter) {
+            (light, why) = part.light(now: now, fresh: fresh)
+            (name, project, kind, pid) = (part.name, part.project, part.kind, part.pid)
+            lastWorked = part.lastWorked.map { dates.string(from: $0) }
+            says = part.problem ?? part.says
+            (alerts, hears, state) = (part.alerts, part.hears, part.problem == nil ? part.state : nil)
+            writtenAt = dates.string(from: part.written)
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var keys = encoder.container(keyedBy: CodingKeys.self)
+            try keys.encode(name, forKey: .name)
+            try keys.encode(project, forKey: .project)
+            try keys.encode(kind, forKey: .kind)
+            try keys.encode(light, forKey: .light)
+            try keys.encode(why, forKey: .why)
+            try keys.encode(lastWorked, forKey: .lastWorked)
+            try keys.encode(says, forKey: .says)
+            try keys.encode(alerts, forKey: .alerts)
+            try keys.encode(hears, forKey: .hears)
+            try keys.encode(state, forKey: .state)
+            try keys.encode(pid, forKey: .pid)
+            try keys.encode(writtenAt, forKey: .writtenAt)
+        }
+    }
+
     struct Agents: Encodable {
         let working, blocked, idle, total: Int
         init(_ count: AgentCount) {
@@ -589,7 +647,11 @@ public struct MachinesFile: Encodable, Equatable, Sendable {
             return Row(id: machine.id, label: machine.label, reachable: fresh, stale: !fresh || (reading?.takenAt ?? .distantPast) < oldest,
                        problem: problem, readAt: reading.map { dates.string(from: $0.takenAt) },
                        room: summary?.room, why: summary?.why ?? [], cpu: cpu, ram: ram, disk: disk,
-                       agents: reading?.agents)
+                       agents: reading?.agents,
+                       partsLight: reading?.parts.flatMap { FactoryPart.overall($0, now: now, fresh: fresh)?.light },
+                       parts: reading?.parts.map { parts in
+                           FactoryPart.sorted(parts, now: now, fresh: fresh).map { Part($0, now: now, fresh: fresh, dates: dates) }
+                       })
         }
     }
 
@@ -617,6 +679,8 @@ public actor MachineMonitor {
     let now: @Sendable () -> Date
     private var states: [String: MachineState] = [:]
     private var history: [String: [LoadSample]] = [:]
+    /// When each machine's directors and orchestrators were last seen working.
+    private var seenWorking: [String: [String: Date]] = [:]
     /// When each machine was last sent a copy, landed or not, so a machine
     /// that refuses one is asked again a minute later rather than every read.
     private var copied: [String: Date] = [:]
@@ -668,7 +732,8 @@ public actor MachineMonitor {
         var next: [String: MachineState] = [:]
         for machine in current.machines {
             switch results[machine.id] {
-            case let .success(reading): next[machine.id] = .live(reading)
+            case let .success(reading):
+                next[machine.id] = .live(reading.rememberingWork(&seenWorking[machine.id, default: [:]]))
             case let .failure(failure):
                 next[machine.id] = .unreachable(reason: failure.reason, last: states[machine.id]?.reading)
             case .none: break

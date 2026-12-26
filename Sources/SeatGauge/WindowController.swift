@@ -245,7 +245,8 @@ final class WindowController {
     }
 
     /// Whether the pointer is over a list that scrolls up and down, such as
-    /// the Spend tab's models, whose wheel turns are wanted as they came.
+    /// the Spend tab's models or a machine's parts, whose wheel turns are
+    /// wanted as they came.
     /// Hidden tabs also lay their lists out, so the selected tab matters.
     /// The Log is one such list and nothing on it scrolls sideways, so the
     /// whole tab takes its turns as they came.
@@ -253,7 +254,7 @@ final class WindowController {
         guard event.window === window else { return false }
         switch GaugeMirror.shared.tab {
         case .log: return true
-        case .spend: return VerticalLists.contain(event)
+        case .spend, .load: return VerticalLists.contain(event)
         default: return false
         }
     }

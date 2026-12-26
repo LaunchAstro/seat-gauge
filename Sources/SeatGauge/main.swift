@@ -16,6 +16,7 @@ FontLoader.registerBundledFonts()
 GaugeMirror.shared.textScale = TextSizeStore.load()
 GaugeMirror.shared.lightAppearance = AppearanceStore.load()
 GaugeMirror.shared.choice = DetailChoiceStore.load()
+GaugeMirror.shared.readLoadView()
 GaugeMirror.shared.readCards()
 
 let controller = WindowController(rootView: Root())

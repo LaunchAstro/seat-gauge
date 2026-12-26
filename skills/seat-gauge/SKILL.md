@@ -37,5 +37,6 @@ jq -r '"updated \(.updated)", (.machines[] | "\(.id) room=\(.room // "-") why=\(
 - Disk under 25 GB free, or `disk_10m` falling by gigabytes: time to clear caches and old build output. `disk.clearable` names the biggest ones on that machine, largest first, with `clear`, the safe way to clear each. Follow `clear`: where it says delete what is inside, delete the folder's contents, never the folder itself or anything outside it. Sized every 15 minutes (`disk.clearable_at`); `null` means not sized yet.
 - `stale=true` or a `problem`: the machine could not be read; do not send it work blind.
 - `blocked` agents are waiting on a person.
+- `parts`: the scripts and standing agents of a Code Factory on that machine, `null` when it has none. `light` and `why` say how each is, `last_worked` when it last did something useful; `parts_light` is one light for all. `green` means it worked within its own interval, never only that it runs.
 - On another machine the app lists, the same path holds a copy, refreshed once a minute after a read. `updated` over two minutes old (or over twice a minute plus `machineSeconds`, if that is set long): the copies have stopped; check this machine alone and say so. No file there: that machine is not on the app's list, or never answered it.
 - `headroom.json` exists only on the Mac running the app.

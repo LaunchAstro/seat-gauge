@@ -36,6 +36,8 @@ public struct AppState: Equatable, Sendable, Codable {
     public var historyRange: HistoryRange
     /// Tokens or list-price dollars, shared by the card detail and Spend.
     public var measure: Measure
+    /// What the LOAD tab's machine cards draw. Bars when the key is missing.
+    public var loadView: LoadView
     /// When a roll-up last rebuilt a `spend.csv` it found missing after an
     /// earlier roll-up. The title bar says so until a later roll-up reads the
     /// record whole and clears it.
@@ -52,7 +54,7 @@ public struct AppState: Equatable, Sendable, Codable {
                 sessionCosts: [String: Double] = [:], alerts: AlertLedger = AlertLedger(),
                 loginItemDeclined: Bool = false, textSizeStep: Int = TextScale.default.step,
                 lightAppearance: Bool = false, historyRange: HistoryRange = .week,
-                measure: Measure = .tokens, hiddenSpendLines: Set<String> = [],
+                measure: Measure = .tokens, loadView: LoadView = .bars, hiddenSpendLines: Set<String> = [],
                 cards: CardArrangement = CardArrangement()) {
         self.timeZone = timeZone
         self.rolledUpAt = rolledUpAt
@@ -63,6 +65,7 @@ public struct AppState: Equatable, Sendable, Codable {
         self.lightAppearance = lightAppearance
         self.historyRange = historyRange
         self.measure = measure
+        self.loadView = loadView
         self.hiddenSpendLines = hiddenSpendLines
         cardOrder = []
         hiddenCards = []
@@ -86,6 +89,7 @@ public struct AppState: Equatable, Sendable, Codable {
         // Missing, the wrong type or a value nobody writes: W and tokens.
         historyRange = (try? values.decode(HistoryRange.self, forKey: .historyRange)) ?? .week
         measure = (try? values.decode(Measure.self, forKey: .measure)) ?? .tokens
+        loadView = (try? values.decode(LoadView.self, forKey: .loadView)) ?? .bars
         spendRebuiltAt = try? values.decode(Date.self, forKey: .spendRebuiltAt)
         hiddenSpendLines = (try? values.decode(Set<String>.self, forKey: .hiddenSpendLines)) ?? []
         cardOrder = (try? values.decode([String].self, forKey: .cardOrder)) ?? []
@@ -114,6 +118,11 @@ public enum HistoryRange: String, CaseIterable, Codable, Sendable {
 /// Tokens (fresh input, output and cache writes) or list-price dollars.
 public enum Measure: String, CaseIterable, Codable, Sendable {
     case tokens, usd
+}
+
+/// A machine card's meters, or its CPU and memory over the last ten minutes.
+public enum LoadView: String, CaseIterable, Codable, Sendable {
+    case bars, lines
 }
 
 /// The one reader and writer of `state.json`. Every handle on the
