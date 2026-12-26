@@ -431,11 +431,12 @@ struct WheelScroll<Content: View>: NSViewRepresentable {
         scroll.reflectScrolledClipView(clip)
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(nudge: nudge) }
+    func makeCoordinator() -> WheelNudge { WheelNudge(nudge: nudge) }
+}
 
-    /// The nudge last taken.
-    final class Coordinator {
-        var nudge: CGFloat
-        init(nudge: CGFloat) { self.nudge = nudge }
-    }
+/// The nudge a `WheelScroll` last took. Outside that generic type: nested in it,
+/// Swift 6.3.3's release build crashes in the compiler on its deinit.
+final class WheelNudge {
+    var nudge: CGFloat
+    init(nudge: CGFloat) { self.nudge = nudge }
 }
